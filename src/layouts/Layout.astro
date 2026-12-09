@@ -254,12 +254,13 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
 		<footer class="bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 py-10 transition-colors duration-300">
 			<div class="max-w-6xl mx-auto px-4 text-center">
 				<p class="text-gray-500 dark:text-slate-400 text-sm tracking-wide mb-4">&copy; 2026 Andrew Wang Dev. All rights reserved.</p>
-				<div class="flex justify-center space-x-6 text-sm font-medium text-gray-500 dark:text-slate-400">
+				<div class="flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm font-medium text-gray-500 dark:text-slate-400">
 					<a href="/privacy" class="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">{t['footer.privacy']}</a>
 					<a href="/terms" class="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">{t['footer.terms']}</a>
 					<button type="button" id="footer-contact-btn" class="hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer bg-transparent border-none p-0 text-sm font-medium text-gray-500 dark:text-slate-400">{t['footer.contact']}</button>
 					<a href="/rss.xml" target="_blank" class="hover:text-orange-500 dark:hover:text-orange-400 transition-colors">RSS Feed</a>
 					<a href="https://github.com/AndrewWangDev/My_Personal_Blog" target="_blank" rel="noopener noreferrer" class="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">{t['footer.source_code']}</a>
+					<a href="/security/" class="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">{t['footer.security']}</a>
 					<a href="/publickey.asc" target="_blank" class="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">PGP Key</a>
 				</div>
 			</div>

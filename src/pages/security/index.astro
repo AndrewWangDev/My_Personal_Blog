@@ -1,0 +1,66 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { getLangFromRequest } from '../../utils/lang';
+
+const isChinese = getLangFromRequest(Astro) === 'zh';
+const contact = 'security@andrewwangdev.com';
+// Keep these details in sync with public/publickey.asc when rotating the key.
+const fingerprint = 'E207 CF6E D9F5 7EB4 7629 38B2 5340 D839 5E0C E2AD';
+const expires = '2028-12-08T07:13:15Z';
+
+const text = isChinese ? {
+  title: '安全中心',
+  description: '在此报告 andrewwangdev.com 主站的安全漏洞、获取加密公钥或查阅漏洞披露政策。',
+  report: '报告漏洞',
+  reportDescription: '请通过专用邮箱私下报告。发送敏感信息前，请先用本站 OpenPGP 公钥加密。',
+  encryption: '加密报告',
+  download: '下载 OpenPGP 公钥',
+  fingerprint: '公钥指纹',
+  expires: '公钥有效期至',
+  expiresDate: '2028 年 12 月 8 日（UTC）',
+  policy: '查看漏洞披露政策',
+} : {
+  title: 'Security',
+  description: 'Report vulnerabilities in andrewwangdev.com, download the OpenPGP key, or read the disclosure policy.',
+  report: 'Report a vulnerability',
+  reportDescription: 'Please report vulnerabilities privately by email. Encrypt sensitive details with the site’s OpenPGP key before sending them.',
+  encryption: 'Encrypt your report',
+  download: 'Download the OpenPGP public key',
+  fingerprint: 'Public key fingerprint',
+  expires: 'Public key expiration',
+  expiresDate: 'December 8, 2028 (UTC)',
+  policy: 'Read the Vulnerability Disclosure Policy',
+};
+---
+
+<Layout title={`${text.title} | Andrew Wang Dev`} description={text.description}>
+  <article lang={isChinese ? 'zh-CN' : 'en'} class="mx-auto max-w-3xl space-y-8 py-8 text-gray-700 dark:text-slate-300">
+    <header class="space-y-3">
+      <h1 class="text-4xl font-black tracking-tight text-gray-900 dark:text-slate-100">{text.title}</h1>
+      <p class="text-lg leading-relaxed">{text.description}</p>
+    </header>
+
+    <section id="reporting" class="scroll-mt-24 space-y-3 rounded-2xl border border-gray-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+      <h2 class="text-xl font-bold text-gray-900 dark:text-slate-100">{text.report}</h2>
+      <p class="leading-relaxed">{text.reportDescription}</p>
+      <a href={`mailto:${contact}`} class="break-all font-medium text-blue-700 underline underline-offset-4 dark:text-blue-400">{contact}</a>
+    </section>
+
+    <section class="space-y-4 rounded-2xl border border-gray-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+      <h2 class="text-xl font-bold text-gray-900 dark:text-slate-100">{text.encryption}</h2>
+      <a href="/.well-known/pgp-key.asc" download="pgp-key.asc" class="font-medium text-blue-700 underline underline-offset-4 dark:text-blue-400">{text.download}</a>
+      <dl class="space-y-3 text-sm">
+        <div>
+          <dt class="font-semibold text-gray-900 dark:text-slate-100">{text.fingerprint}</dt>
+          <dd class="mt-1"><code class="font-mono">{fingerprint}</code></dd>
+        </div>
+        <div>
+          <dt class="font-semibold text-gray-900 dark:text-slate-100">{text.expires}</dt>
+          <dd class="mt-1"><time datetime={expires}>{text.expiresDate}</time></dd>
+        </div>
+      </dl>
+    </section>
+
+    <p><a href="/security/policy/" class="font-medium text-blue-700 underline underline-offset-4 dark:text-blue-400">{text.policy}</a></p>
+  </article>
+</Layout>

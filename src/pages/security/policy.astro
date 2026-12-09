@@ -1,0 +1,49 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { getLangFromRequest } from '../../utils/lang';
+
+const isChinese = getLangFromRequest(Astro) === 'zh';
+const text = isChinese ? {
+  title: '漏洞披露政策',
+  description: '本政策说明如何在明确的范围内开展安全研究，并私下报告 andrewwangdev.com 主站的漏洞。',
+  report: '查看安全邮箱和加密公钥',
+  back: '返回安全中心',
+  sections: [
+    { heading: '适用范围', body: '本政策仅覆盖 andrewwangdev.com 主站及同一主机名下由本站运营的功能。子域名、独立项目和第三方服务均超出范围。' },
+    { heading: '善意安全研究', body: '欢迎在上述范围内开展遵守本政策的善意研究。请仅使用你自己的账号和数据，将验证限制在确认问题所需的最小程度。请避免干扰服务、对人员开展社会工程或访问他人的账号与数据。如果意外接触到他人的信息，请停止测试并及时私下报告。' },
+    { heading: '如何提交报告', body: '请通过专用安全邮箱私下联系，提供受影响的页面或功能、观察到的行为、潜在影响和便于核实的最少信息。请移除凭据及个人数据，并对其余敏感内容使用 OpenPGP 加密。' },
+    { heading: '处理与协调披露', body: '我们会审核报告，并在需要时通过邮件联系你补充信息。请在修复和披露时间协调完成前保持报告内容私密。征得你的同意后，我们可以在披露时公开致谢。' },
+  ],
+} : {
+  title: 'Vulnerability Disclosure Policy',
+  description: 'How to conduct security research within scope and privately report vulnerabilities in andrewwangdev.com.',
+  report: 'Find the security email and encryption key',
+  back: 'Back to Security',
+  sections: [
+    { heading: 'Scope', body: 'This policy covers andrewwangdev.com and the site-operated features on that exact hostname. Subdomains, independent projects, and third-party services are outside its scope.' },
+    { heading: 'Good-faith security research', body: 'We welcome good-faith research that follows this policy within the stated scope. Use your own accounts and data, and limit testing to what is necessary to confirm the issue. Avoid disrupting service, targeting people through social engineering, or accessing other people’s accounts or data. If you encounter someone else’s information, stop testing and report it privately.' },
+    { heading: 'Submitting a report', body: 'Send your report privately to the security email. Include the affected page or feature, what you observed, its potential impact, and the minimum detail needed for us to verify it. Remove credentials and personal data, and encrypt any remaining sensitive details with OpenPGP.' },
+    { heading: 'Response and coordinated disclosure', body: 'We will review your report and may reach out by email for more information. Please keep the report private while we coordinate a fix and disclosure timing. With your consent, we can credit you in the disclosure.' },
+  ],
+};
+---
+
+<Layout title={`${text.title} | Andrew Wang Dev`} description={text.description}>
+  <article lang={isChinese ? 'zh-CN' : 'en'} class="mx-auto max-w-3xl space-y-8 py-8 text-gray-700 dark:text-slate-300">
+    <header class="space-y-3">
+      <a href="/security/" class="inline-block text-sm font-medium text-blue-700 underline underline-offset-4 dark:text-blue-400">{text.back}</a>
+      <h1 class="text-4xl font-black tracking-tight text-gray-900 dark:text-slate-100">{text.title}</h1>
+      <p class="text-lg leading-relaxed">{text.description}</p>
+    </header>
+
+    <div class="space-y-7 rounded-2xl border border-gray-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+      {text.sections.map(({ heading, body }) => (
+        <section class="space-y-2">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-slate-100">{heading}</h2>
+          <p class="leading-relaxed">{body}</p>
+        </section>
+      ))}
+      <p><a href="/security/#reporting" class="font-medium text-blue-700 underline underline-offset-4 dark:text-blue-400">{text.report}</a></p>
+    </div>
+  </article>
+</Layout>
