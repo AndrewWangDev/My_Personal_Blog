@@ -15,16 +15,16 @@
     "news:fetch": "node scripts/fetch-daily-news.mjs"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.4.7",
+    "@astrojs/cloudflare": "^14.4.10",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.4.11",
-    "marked": "^18.0.3",
+    "astro": "^7.4.14",
+    "marked": "^18.4.1",
     "tailwindcss": "^4.3.5",
     "xss": "^1.0.17"
   },
   "devDependencies": {
-    "wrangler": "^4.161.0"
+    "wrangler": "^4.172.1"
   },
   "overrides": {
     "postcss-selector-parser": "^6.1.6"
