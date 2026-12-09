@@ -4,28 +4,52 @@ import Layout from '../layouts/Layout.astro';
 // Technical Stack Definition
 const techStack = [
   {
-    category: 'Distributed Systems & Edge',
-    skills: ['TypeScript', 'Node.js', 'Cloudflare Workers', 'Hono', 'WebAssembly', 'Linux', 'SQL']
+    category: 'Cloud Infrastructure & Distributed Systems',
+    skills: [
+      'TypeScript',
+      'Node.js',
+      'Next.js',
+      'Hono',
+      'Cloudflare Workers',
+      'D1 / SQLite',
+      'R2',
+      'SQL',
+      'Linux',
+      'GitHub Actions'
+    ]
   },
   {
-    category: 'Edge AI & Orchestration',
-    skills: ['WebGPU', 'ONNX', 'PyTorch', 'LLM', 'Model Routing', 'Agent Skills']
+    category: 'AI Systems & Edge Inference',
+    skills: [
+      'Workers AI',
+      'WebGPU',
+      'WebAssembly',
+      'ONNX Runtime',
+      'PyTorch',
+      'Transformers.js',
+      'Model Routing',
+      'MCP'
+    ]
   }
 ];
 
+// Featured Project Tech Stacks
+const nanoMeshTech = ['TypeScript', 'Cloudflare Workers', 'D1', 'R2', 'Workers AI', 'WebGPU', 'Wasm', 'SSE'];
+const panicDesignTech = ['TypeScript', 'Next.js', 'OpenNext', 'Hono', 'Cloudflare Workers', 'Prisma', 'D1', 'MCP'];
+
 // Education Coursework
 const coursework = [
-  { name: 'Machine Learning', score: '92/100' },
-  { name: 'Cloud Computing', score: '90/100' },
-  { name: 'Database Design', score: '95/100' },
+  { name: 'Advanced Mathematics', score: '98/100' },
   { name: 'Computer Architecture', score: '95/100' },
-  { name: 'Advanced Mathematics', score: '98/100' }
+  { name: 'Database Design', score: '95/100' },
+  { name: 'Machine Learning', score: '92/100' },
+  { name: 'Cloud Computing', score: '90/100' }
 ];
 ---
 
 <Layout 
   title="Resume & Engineering Profile | Andrew Wang Dev"
-  description="Interactive resume of Andrew Wang Dev (CS senior). I'm currently working on Cloud-Native Architecture, Cross-platform Development and Edge AI."
+  description="Engineering profile and resume of Andrew Wang Dev, Computer Science undergraduate ('27) at Southwest Jiaotong University focusing on Cloud Infrastructure, Distributed Systems, and AI Systems."
 >
   <div class="about-container max-w-[880px] mx-auto px-2 sm:px-4 space-y-6 sm:space-y-8 pb-12">
     
@@ -34,28 +58,34 @@ const coursework = [
       <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-6">
         
         <!-- Left: Identity & Availability -->
-        <div class="space-y-3">
+        <div class="space-y-3 min-w-0">
           <div>
             <h1 class="about-hero-name text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 font-sans tracking-tight">
               Andrew Wang Dev
             </h1>
-            <p class="about-hero-title text-sm sm:text-base font-medium text-slate-600 dark:text-slate-400 mt-1">
-              Independent Full-Stack Developer
+            <p class="about-hero-title text-sm sm:text-base font-medium text-slate-700 dark:text-slate-300 mt-1">
+              Independent Software Developer
+            </p>
+            <p class="about-hero-sub text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
+              Computer Science Undergraduate ('27) @ Southwest Jiaotong University
+            </p>
+            <p class="about-hero-focus text-xs font-mono text-indigo-600 dark:text-indigo-400 mt-1.5">
+              Cloud Infrastructure · Distributed Systems · AI Systems
             </p>
           </div>
 
           <!-- Availability Status Badge -->
           <div class="about-avail-badge inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-medium bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shadow-sm">
-            <span class="relative flex h-2 w-2 no-print">
+            <span class="relative flex h-2 w-2 shrink-0 no-print">
               <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
-            <span>Available for 2026 Remote Internships</span>
+            <span>Open to 2027 New Graduate Opportunities</span>
           </div>
         </div>
 
         <!-- Right: Actions & Social Links (Hidden on Print) -->
-        <div class="flex flex-col items-start md:items-end gap-3.5 no-print">
+        <div class="flex flex-col items-start md:items-end gap-3.5 shrink-0 no-print">
           <!-- Action Buttons -->
           <div class="flex flex-wrap items-center gap-2.5">
             <!-- Print / Save PDF -->
@@ -112,7 +142,7 @@ const coursework = [
             </a>
             <span class="text-slate-300 dark:text-slate-700">•</span>
             <a 
-              href="https://x.com/" 
+              href="https://x.com/andrewwangdev" 
               target="_blank" 
               rel="noopener noreferrer"
               class="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-200 transition-colors py-0.5"
@@ -140,10 +170,10 @@ const coursework = [
       <div class="space-y-4 print:space-y-1.5">
         {techStack.map(stack => (
           <div class="flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-4 py-1 print:py-0.5">
-            <div class="w-full sm:w-56 shrink-0 text-xs font-mono font-semibold text-slate-700 dark:text-slate-300 print:text-[7.5pt] print:w-36">
+            <div class="w-full sm:w-60 shrink-0 text-xs font-mono font-semibold text-slate-700 dark:text-slate-300 leading-snug print:text-[7.5pt] print:w-40">
               {stack.category}
             </div>
-            <div class="flex flex-wrap gap-2 print:gap-1 flex-1">
+            <div class="flex flex-wrap gap-2 print:gap-1 flex-1 min-w-0">
               {stack.skills.map(skill => (
                 <span class="about-badge px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-slate-100 transition-colors">
                   {skill}
@@ -161,26 +191,26 @@ const coursework = [
         <h2 class="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
           <span class="text-indigo-500">//</span> Featured Projects
         </h2>
-        <span class="text-[11px] font-mono text-slate-400 dark:text-slate-500">Production Systems</span>
+        <span class="text-[11px] font-mono text-slate-400 dark:text-slate-500">Featured Engineering</span>
       </div>
 
       <!-- Project 1: NanoMesh -->
       <article id="project-nanomesh" class="about-card bg-white dark:bg-[#0B0F19] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-sm hover:border-indigo-500/40 dark:hover:border-indigo-500/40 transition-all duration-300 relative group print-break-inside-avoid">
-        <div class="about-sec-header flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/80 pb-4 mb-4">
-          <h3 class="about-project-title text-base sm:text-lg font-bold font-mono text-slate-900 dark:text-slate-100 flex flex-wrap items-baseline gap-2">
+        <div class="about-sec-header flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/80 pb-4 mb-4">
+          <h3 class="about-project-title text-base sm:text-lg font-bold font-mono text-slate-900 dark:text-slate-100 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
             <span>NanoMesh</span>
             <span class="text-xs font-mono font-normal text-slate-500 dark:text-slate-400 print:text-[7.5pt]">
-              — Heterogeneous AI Pipeline Routing Engine
+              — Multimodal AI Orchestration &amp; Model Routing Engine
             </span>
           </h3>
-          <div class="flex items-center gap-2 text-xs font-mono">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono shrink-0">
             <a 
               href="https://nano.andrewwangdev.com" 
               target="_blank" 
               rel="noopener noreferrer"
               class="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors print:text-[7pt]"
             >
-              <span>Live Gateway</span>
+              <span>Live Workspace</span>
               <span class="no-print">↗</span>
               <span class="hidden print:inline text-slate-500 font-normal"> (nano.andrewwangdev.com)</span>
             </a>
@@ -199,8 +229,8 @@ const coursework = [
         </div>
 
         <!-- Meta Line: Date & Badge -->
-        <div class="flex items-center gap-2 mb-3 font-mono text-xs text-slate-500 dark:text-slate-400 print:text-[7pt] print:mb-1.5">
-          <span>Aug 2026 – Nov 2026</span>
+        <div class="flex flex-wrap items-center gap-2 mb-3 font-mono text-xs text-slate-500 dark:text-slate-400 print:text-[7pt] print:mb-1.5">
+          <span>Aug 2026 – Dec 2026</span>
           <span>·</span>
           <span class="about-badge px-2 py-0.5 rounded text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border border-indigo-200/80 dark:border-indigo-800/60">
             Featured Engineering
@@ -208,37 +238,46 @@ const coursework = [
         </div>
 
         <!-- Project Overview -->
-        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-sans mb-3 leading-relaxed">
-          Designed and developed a multi-tier AI orchestration engine integrating browser-side WebGPU/WASM inference, Cloudflare Workers AI, and external LLM providers.
+        <p class="about-print-body text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-sans mb-3 leading-relaxed">
+          Designed and developed a capability-aware multimodal AI orchestration engine spanning browser-side WebGPU/Wasm inference, Cloudflare Workers AI, and remote inference APIs.
         </p>
 
         <!-- Bullet Points -->
         <ul class="about-bullet-list space-y-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-sans">
           <li class="about-bullet-item flex items-start gap-2">
             <span class="text-indigo-500 font-mono text-xs mt-0.5 flex-shrink-0 print:text-[7pt]">&gt;</span>
-            <span>Implemented capability-aware model selection using embedding similarity, modality compatibility, and context-window fitness.</span>
+            <span>Implemented role-decoupled workflows with capability-aware model routing, frozen execution plans, cross-tier handovers, and node-level failover.</span>
           </li>
           <li class="about-bullet-item flex items-start gap-2">
             <span class="text-indigo-500 font-mono text-xs mt-0.5 flex-shrink-0 print:text-[7pt]">&gt;</span>
-            <span>Developed sequential role-based pipelines, multimodal asset management, and provider fallback.</span>
+            <span>Designed an atomic execution state machine using SQLite triggers, transactional D1 batches, and CAS guards for execution ownership, concurrency control, and idempotent credit settlement.</span>
           </li>
           <li class="about-bullet-item flex items-start gap-2">
             <span class="text-indigo-500 font-mono text-xs mt-0.5 flex-shrink-0 print:text-[7pt]">&gt;</span>
-            <span>Integrated edge execution and browser-side inference for heterogeneous model workloads.</span>
+            <span>Developed a Git-inspired multi-turn session model supporting branching, historical evidence reuse, result revision, and recoverable execution under serverless resource constraints.</span>
           </li>
         </ul>
+
+        <!-- Project Tech Stack -->
+        <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/60 flex flex-wrap gap-1.5 print:mt-2 print:pt-1 print:gap-1">
+          {nanoMeshTech.map(tech => (
+            <span class="about-badge px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80">
+              {tech}
+            </span>
+          ))}
+        </div>
       </article>
 
       <!-- Project 2: Panic Design -->
       <article id="project-panic-design" class="about-card bg-white dark:bg-[#0B0F19] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-sm hover:border-indigo-500/40 dark:hover:border-indigo-500/40 transition-all duration-300 relative group print-break-inside-avoid">
-        <div class="about-sec-header flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/80 pb-4 mb-4">
-          <h3 class="about-project-title text-base sm:text-lg font-bold font-mono text-slate-900 dark:text-slate-100 flex flex-wrap items-baseline gap-2">
+        <div class="about-sec-header flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/80 pb-4 mb-4">
+          <h3 class="about-project-title text-base sm:text-lg font-bold font-mono text-slate-900 dark:text-slate-100 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
             <span>Panic Design</span>
             <span class="text-xs font-mono font-normal text-slate-500 dark:text-slate-400 print:text-[7.5pt]">
-              — AI-Driven Chaos Engineering Engine
+              — Edge-Native Chaos Engineering Platform
             </span>
           </h3>
-          <div class="flex items-center gap-2 text-xs font-mono">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono shrink-0">
             <a 
               href="https://panic.andrewwangdev.com" 
               target="_blank" 
@@ -256,16 +295,27 @@ const coursework = [
               rel="noopener noreferrer"
               class="inline-flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors print:text-[7pt]"
             >
-              <span>GitHub Repository</span>
+              <span>Control Plane</span>
               <span class="no-print">↗</span>
               <span class="hidden print:inline text-slate-500 font-normal"> (github.com/AndrewWangDev/Panic_Design)</span>
+            </a>
+            <span class="text-slate-300 dark:text-slate-700">•</span>
+            <a 
+              href="https://github.com/AndrewWangDev/Panic_Design_Gateway" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors print:text-[7pt]"
+            >
+              <span>Data Plane</span>
+              <span class="no-print">↗</span>
+              <span class="hidden print:inline text-slate-500 font-normal"> (github.com/AndrewWangDev/Panic_Design_Gateway)</span>
             </a>
           </div>
         </div>
 
         <!-- Meta Line: Date & Badge -->
-        <div class="flex items-center gap-2 mb-3 font-mono text-xs text-slate-500 dark:text-slate-400 print:text-[7pt] print:mb-1.5">
-          <span>May 2026 – Nov 2026</span>
+        <div class="flex flex-wrap items-center gap-2 mb-3 font-mono text-xs text-slate-500 dark:text-slate-400 print:text-[7pt] print:mb-1.5">
+          <span>May 2026 – Dec 2026</span>
           <span>·</span>
           <span class="about-badge px-2 py-0.5 rounded text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border border-indigo-200/80 dark:border-indigo-800/60">
             Featured Engineering
@@ -273,25 +323,34 @@ const coursework = [
         </div>
 
         <!-- Project Overview -->
-        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-sans mb-3 leading-relaxed">
-          Designed and developed an AI-driven chaos engineering platform with separated control and data planes for distributed system resilience testing.
+        <p class="about-print-body text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-sans mb-3 leading-relaxed">
+          Designed and developed an edge-native chaos engineering platform with independently deployed control and data planes for controlled HTTP resilience experiments.
         </p>
 
         <!-- Bullet Points -->
         <ul class="about-bullet-list space-y-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-sans">
           <li class="about-bullet-item flex items-start gap-2">
             <span class="text-indigo-500 font-mono text-xs mt-0.5 flex-shrink-0 print:text-[7pt]">&gt;</span>
-            <span>Built an edge gateway supporting configurable L4/L7 fault injection without application SDK integration.</span>
+            <span>Built an independent edge gateway supporting signed experiment policies, agentless HTTP-level fault injection, latency and jitter emulation, and response mutation.</span>
           </li>
           <li class="about-bullet-item flex items-start gap-2">
             <span class="text-indigo-500 font-mono text-xs mt-0.5 flex-shrink-0 print:text-[7pt]">&gt;</span>
-            <span>Developed a reusable Agent Skill for AI coding agents, with guided setup and controlled experiment execution.</span>
+            <span>Implemented atomic quota enforcement, distributed token revocation with bounded caching, destination safety checks, and asynchronous audit logging.</span>
           </li>
           <li class="about-bullet-item flex items-start gap-2">
             <span class="text-indigo-500 font-mono text-xs mt-0.5 flex-shrink-0 print:text-[7pt]">&gt;</span>
-            <span>Implemented automated experiment parameter generation, real-time telemetry, and network topology visualization.</span>
+            <span>Unified experiment management through a web console, REST APIs, native MCP, and Agent Skill integration, with AI-assisted experiment configuration and correlation between execution telemetry and audit logs.</span>
           </li>
         </ul>
+
+        <!-- Project Tech Stack -->
+        <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/60 flex flex-wrap gap-1.5 print:mt-2 print:pt-1 print:gap-1">
+          {panicDesignTech.map(tech => (
+            <span class="about-badge px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80">
+              {tech}
+            </span>
+          ))}
+        </div>
       </article>
     </section>
 
@@ -300,11 +359,11 @@ const coursework = [
       
       <!-- 4. Education -->
       <section class="about-card bg-white dark:bg-[#0B0F19] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-sm transition-colors duration-200 print-break-inside-avoid">
-        <div class="about-sec-header flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80 pb-4 mb-4">
+        <div class="about-sec-header flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/80 pb-4 mb-4">
           <h2 class="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
             <span class="text-indigo-500">//</span> Education
           </h2>
-          <span class="text-xs font-mono text-slate-500 dark:text-slate-400 print:text-[7pt]">2023.09 – 2027.06</span>
+          <span class="text-xs font-mono text-slate-500 dark:text-slate-400 print:text-[7pt]">Sep 2023 – Jun 2027 (Expected)</span>
         </div>
 
         <div class="space-y-3.5 print:space-y-1.5">
@@ -313,7 +372,7 @@ const coursework = [
               Southwest Jiaotong University
             </h3>
             <p class="text-xs text-slate-600 dark:text-slate-400 font-medium print:text-[7.5pt]">
-              Computer Science (B.S.)
+              Computer Science and Technology · Bachelor's Degree
             </p>
           </div>
 
@@ -356,7 +415,6 @@ const coursework = [
           <h2 class="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
             <span class="text-indigo-500">//</span> Experience
           </h2>
-          <span class="text-xs font-mono text-slate-500 dark:text-slate-400 print:text-[7pt]">Aug 2024 – Present</span>
         </div>
 
         <div class="space-y-4 print:space-y-2">
@@ -366,29 +424,29 @@ const coursework = [
               <h3 class="text-base font-bold text-slate-900 dark:text-slate-100 font-mono print:text-[9pt]">
                 Independent Software Developer
               </h3>
-              <span class="text-xs font-mono text-emerald-600 dark:text-emerald-400 font-semibold print:text-[7pt]">
+              <span class="text-xs font-mono text-emerald-600 dark:text-emerald-400 font-semibold shrink-0 print:text-[7pt]">
                 Aug 2024 – Present
               </span>
             </div>
-            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-sans mt-1.5 leading-relaxed">
-              Independently designed and developed distributed systems and AI infrastructure projects, focusing on edge computing, AI orchestration, and automated resilience engineering.
+            <p class="about-print-body text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-sans mt-1.5 leading-relaxed">
+              Independently designing and developing cloud-native software systems, with a focus on distributed state management, edge computing, heterogeneous AI orchestration, and reliability engineering.
             </p>
 
             <div class="mt-3 print:mt-1.5">
               <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1.5 font-medium print:text-[7pt] print:mb-0.5">
-                Featured Engineering:
+                Selected Engineering Projects
               </div>
-              <ul class="space-y-1 text-xs font-mono text-slate-700 dark:text-slate-300">
-                <li class="flex items-center gap-1.5">
-                  <span class="text-indigo-500 font-bold">•</span>
-                  <a href="#project-nanomesh" class="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline">
-                    NanoMesh — Heterogeneous AI Pipeline Routing Engine
+              <ul class="space-y-1.5 print:space-y-0.5 text-xs font-mono text-slate-700 dark:text-slate-300 print:text-[7pt]">
+                <li class="flex items-start gap-1.5">
+                  <span class="text-indigo-500 font-bold shrink-0">•</span>
+                  <a href="#project-nanomesh" class="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline leading-snug">
+                    NanoMesh — Multimodal AI Orchestration &amp; Model Routing Engine
                   </a>
                 </li>
-                <li class="flex items-center gap-1.5">
-                  <span class="text-indigo-500 font-bold">•</span>
-                  <a href="#project-panic-design" class="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline">
-                    Panic Design — AI-Driven Chaos Engineering Engine
+                <li class="flex items-start gap-1.5">
+                  <span class="text-indigo-500 font-bold shrink-0">•</span>
+                  <a href="#project-panic-design" class="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline leading-snug">
+                    Panic Design — Edge-Native Chaos Engineering Platform
                   </a>
                 </li>
               </ul>
@@ -401,12 +459,12 @@ const coursework = [
               <h4 class="text-xs font-bold text-slate-700 dark:text-slate-300 font-mono">
                 TAL Education Group
               </h4>
-              <span class="text-[11px] font-mono text-slate-400 dark:text-slate-500 print:text-[6.5pt]">
-                2024.07 – 2024.08
+              <span class="text-[11px] font-mono text-slate-400 dark:text-slate-500 shrink-0 print:text-[6.5pt]">
+                Jul 2024 – Aug 2024
               </span>
             </div>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Assistant · Technical support and product performance tracking
+            <p class="about-print-body text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Assistant · Technical Support and Product Performance Tracking
             </p>
           </div>
         </div>
@@ -530,6 +588,13 @@ const coursework = [
       margin-top: 1px !important;
     }
 
+    .about-hero-sub,
+    .about-hero-focus {
+      font-size: 7.2pt !important;
+      color: #475569 !important;
+      margin-top: 1px !important;
+    }
+
     .about-avail-badge {
       padding: 1px 6px !important;
       font-size: 7pt !important;
@@ -569,6 +634,13 @@ const coursework = [
       font-size: 7.2pt !important;
       line-height: 1.25 !important;
       margin-bottom: 1.5px !important;
+      color: #334155 !important;
+    }
+
+    .about-print-body {
+      font-size: 7.5pt !important;
+      line-height: 1.3 !important;
+      margin-bottom: 4px !important;
       color: #334155 !important;
     }
 
