@@ -8,7 +8,7 @@ interface Delivery {
   id: number;
   request_lang: string;
   delivery_status: 'sending' | 'uncertain' | 'accepted';
-  lease_until: number | null;
+  active_code: number;
   retryable: number;
 }
 
@@ -20,7 +20,7 @@ interface Limits {
   domainDailyLimit: number;
 }
 
-export async function reserveEmailDelivery(db: D1Database, email: string, domain: string, requestId: string, lang: string, limits: Limits) {
+export async function reserveEmailDelivery(db: D1Database, email: string, domain: string, requestId: string, lang: string, limits: Limits, code: string) {
   const now = Date.now();
   const lease = now + leaseDurationMs;
   const inserted = await db.prepare(`
@@ -41,13 +41,23 @@ export async function reserveEmailDelivery(db: D1Database, email: string, domain
     return { state: 'claimed', id: inserted.id, lease, lang, firstAttempt: true } as const;
   }
 
+  // A coincidentally identical code cannot make an older delivery current.
   const existing = await db.prepare(`
-    SELECT id, request_lang, delivery_status, lease_until, created_at > datetime('now', '-5 minutes') AS retryable
-    FROM email_logs WHERE email = ?1 AND request_id = ?2 AND ` + forAvailableEmail
-  ).bind(email, requestId).first<Delivery>();
+    SELECT id, request_lang, delivery_status, created_at > datetime('now', '-5 minutes') AS retryable,
+           EXISTS (
+             SELECT 1 FROM email_verifications
+             WHERE email = ?1 AND code = ?3 AND julianday(expires_at) > julianday('now')
+           ) AND NOT EXISTS (
+             SELECT 1 FROM email_logs newer
+             WHERE newer.email = ?1 AND newer.delivery_status = 'accepted' AND newer.id > delivery.id
+           ) AS active_code
+    FROM email_logs delivery WHERE email = ?1 AND request_id = ?2 AND ` + forAvailableEmail
+  ).bind(email, requestId, code).first<Delivery>();
   if (!existing) return { state: 'limit' } as const;
   if (!existing.retryable) return { state: 'expired' } as const;
-  if (existing.delivery_status === 'accepted') return { state: 'accepted' } as const;
+  if (existing.delivery_status === 'accepted') {
+    return existing.active_code ? { state: 'accepted' } as const : { state: 'inactive' } as const;
+  }
 
   const resumed = await db.prepare(`
     UPDATE email_logs SET delivery_status = 'sending', lease_until = ?3

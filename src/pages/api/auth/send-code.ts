@@ -9,6 +9,10 @@ import { acceptEmailDelivery, createDeliveryCode, recordEmailFailure, reserveEma
 const requestIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const explicitRejections = new Set([400, 401, 403, 404, 405, 413, 415, 422, 429]);
 
+function inactiveVerification() {
+  return Response.json({ error: '当前请求的验证码已失效，请重新获取', retryable: false }, { status: 409 });
+}
+
 const templates: Record<string, any> = {
   zh: {
     subject: '[Andrew Wang Dev] 您的注册验证码',
@@ -137,13 +141,14 @@ export const POST: APIRoute = async (context) => {
     const otp = await createDeliveryCode(email, requestId, getSessionSecret(cfEnv));
     const delivery = await reserveEmailDelivery(db, email, domain, requestId, Object.hasOwn(templates, lang) ? lang : 'zh', {
       monthlyLimit, dailyLimit, hourlyLimit, userDailyLimit, domainDailyLimit,
-    });
+    }, otp);
     if (delivery.state === 'limit') {
       return Response.json({ error: '已达到发送额度，请稍后再试' }, { status: 429 });
     }
     if (delivery.state === 'expired') {
       return Response.json({ error: '发送请求已过期，请重新获取验证码' }, { status: 409 });
     }
+    if (delivery.state === 'inactive') return inactiveVerification();
     if (delivery.state === 'accepted') return Response.json({ success: true });
     if (delivery.state === 'busy') {
       return Response.json({ error: '邮件发送仍在处理，请稍后重试', retryable: true }, { status: 409 });
@@ -202,7 +207,7 @@ export const POST: APIRoute = async (context) => {
     }
 
     if (!await acceptEmailDelivery(db, email, delivery, otp)) {
-      return Response.json({ error: '当前请求无法启用验证码，请重新获取', retryable: false }, { status: 409 });
+      return inactiveVerification();
     }
 
     return Response.json({ success: true });

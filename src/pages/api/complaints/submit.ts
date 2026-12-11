@@ -60,38 +60,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return new Response(JSON.stringify({ error: "人机验证未通过，请重试" }), { status: 400 });
     }
 
-    const db = env.DB;
-    
-    // 2. 获取每日限制额度
-    const settings = await db.prepare("SELECT key, value FROM settings WHERE key IN ('max_user_complaints_daily', 'max_total_complaints_daily')").all();
-    let maxUserDaily = 5;
-    let maxTotalDaily = 100;
-    
-    settings.results?.forEach((s: any) => {
-      if (s.key === 'max_user_complaints_daily') maxUserDaily = parseInt(s.value, 10);
-      if (s.key === 'max_total_complaints_daily') maxTotalDaily = parseInt(s.value, 10);
-    });
+    const inserted = await env.DB.prepare(`
+      INSERT INTO complaints (user_id, target_type, target_id, reason, details)
+      SELECT ?1, ?2, ?3, ?4, ?5
+      WHERE (
+        SELECT COUNT(*) FROM complaints WHERE user_id = ?1 AND date(created_at) = date('now')
+      ) < COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'max_user_complaints_daily'), 5)
+      AND (
+        SELECT COUNT(*) FROM complaints WHERE date(created_at) = date('now')
+      ) < COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'max_total_complaints_daily'), 100)
+      RETURNING id
+    `).bind(userId, targetType, targetId, reason, details).first<{ id: number }>();
 
-    // 3. 检查单人额度
-    const userDailyCountRow = await db.prepare("SELECT COUNT(*) as count FROM complaints WHERE user_id = ? AND date(created_at) = date('now')").bind(userId).first() as { count: number };
-    const userDailyCount = userDailyCountRow ? userDailyCountRow.count : 0;
-    
-    if (userDailyCount >= maxUserDaily) {
-       return new Response(JSON.stringify({ error: "limit_exceeded" }), { status: 403 });
+    if (!inserted) {
+      return new Response(JSON.stringify({ error: "limit_exceeded" }), { status: 403 });
     }
-
-    // 4. 检查总额度
-    const totalDailyCountRow = await db.prepare("SELECT COUNT(*) as count FROM complaints WHERE date(created_at) = date('now')").first() as { count: number };
-    const totalDailyCount = totalDailyCountRow ? totalDailyCountRow.count : 0;
-    
-    if (totalDailyCount >= maxTotalDaily) {
-       return new Response(JSON.stringify({ error: "limit_exceeded" }), { status: 403 });
-    }
-
-    // 5. 插入投诉记录
-    await db.prepare(
-      'INSERT INTO complaints (user_id, target_type, target_id, reason, details) VALUES (?, ?, ?, ?, ?)'
-    ).bind(userId, targetType, targetId, reason, details).run();
 
     return new Response(JSON.stringify({ success: true }), { status: 200 });
 

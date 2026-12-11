@@ -6,6 +6,7 @@ import { createSignedSession } from '../../src/utils/session.ts';
 
 const workerName = 'isolated-blog-ci';
 const origin = 'http://127.0.0.1';
+export const oauthClientId = 'isolated-oauth-client';
 
 export async function startBlogWorker(outboundService = async () => new Response(null, { status: 503 })) {
   const root = resolve('dist/server');
@@ -22,7 +23,14 @@ export async function startBlogWorker(outboundService = async () => new Response
     compatibilityFlags: config.compatibility_flags ?? [],
     d1Databases: { DB: 'isolated-blog-ci-db' },
     kvNamespaces: { SESSION: 'isolated-blog-ci-kv' },
-    bindings: { SESSION_SECRET: secret, RESEND_API_KEY: randomUUID(), TURNSTILE_SECRET_KEY: randomUUID() },
+    bindings: {
+      SESSION_SECRET: secret,
+      RESEND_API_KEY: randomUUID(),
+      TURNSTILE_SECRET_KEY: randomUUID(),
+      PUBLIC_GOOGLE_CLIENT_ID: oauthClientId,
+      GITHUB_CLIENT_ID: oauthClientId,
+      GITHUB_CLIENT_SECRET: randomUUID(),
+    },
     assets: { directory: resolve(root, config.assets.directory), binding: 'ASSETS', run_worker_first: true },
     outboundService,
     host: '127.0.0.1',
@@ -46,11 +54,19 @@ export async function startBlogWorker(outboundService = async () => new Response
         await statement('INSERT INTO users (id, email, username) VALUES (?, ?, ?)', id, email, 'Test account').run();
         return 'user_session=' + await createSignedSession(id, secret);
       },
-      request(path, { cookie, method = 'GET', json } = {}) {
+      async request(path, { cookie, method = 'GET', json, form } = {}) {
         const headers = { Origin: origin, 'CF-Connecting-IP': '192.0.2.' + (++requests % 240 + 1) };
         if (cookie) headers.Cookie = cookie;
-        if (json) headers['Content-Type'] = 'application/json';
-        return worker.fetch(origin + path, { method, headers, redirect: 'manual', body: json && JSON.stringify(json) });
+        let body;
+        if (json) {
+          headers['Content-Type'] = 'application/json';
+          body = JSON.stringify(json);
+        } else if (form) {
+          const multipart = new Request(origin + path, { method, body: form });
+          headers['Content-Type'] = multipart.headers.get('Content-Type');
+          body = await multipart.arrayBuffer();
+        }
+        return worker.fetch(origin + path, { method, headers, redirect: 'manual', body });
       },
     };
   } catch (error) {
