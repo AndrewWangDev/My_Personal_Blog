@@ -1,6 +1,7 @@
-// src/utils/session.ts
-
 const textEncoder = new TextEncoder();
+const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const CLOCK_SKEW_MS = 60_000;
+const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export function getSessionSecret(env: any): string {
   const secret = env?.SESSION_SECRET || (import.meta.env as any)?.SESSION_SECRET;
@@ -15,96 +16,65 @@ export function getSessionSecret(env: any): string {
 }
 
 async function getHmacKey(secret: string): Promise<CryptoKey> {
-  return await crypto.subtle.importKey(
-    'raw',
-    textEncoder.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign', 'verify']
-  );
+  return crypto.subtle.importKey('raw', textEncoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 
-/**
- * 创建防篡改的签名 Session Token
- * 格式: <userId>.<timestamp>.<tokenVersion>.<signatureHex>
- */
+function toHex(bytes: ArrayBuffer): string {
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export async function createSignedSession(userId: string, secret: string, tokenVersion = 1): Promise<string> {
-  const timestamp = Date.now().toString();
-  const versionStr = String(tokenVersion || 1);
-  const payload = `${userId}.${timestamp}.${versionStr}`;
+  const payload = [userId, Date.now(), tokenVersion || 1, crypto.randomUUID()].join('.');
   const key = await getHmacKey(secret);
   const signature = await crypto.subtle.sign('HMAC', key, textEncoder.encode(payload));
-  const sigHex = Array.from(new Uint8Array(signature))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('');
-  return `${payload}.${sigHex}`;
+  return payload + '.' + toHex(signature);
 }
 
 export interface VerifiedSession {
   userId: string;
   tokenVersion: number;
+  sessionId: string;
+  expiresAt: number;
+  legacy: boolean;
 }
 
-/**
- * 校验 Session Token 并解析出合法的 userId 与 tokenVersion
- * 支持 4 段式 (新规范带版本号) 与 3 段式 (老规范平滑过渡)
- * 若签名无效、格式错误或超过有效期，则返回 null
- */
 export async function verifySignedSession(
   token: string | undefined | null,
   secret: string,
-  maxAgeMs = 7 * 24 * 60 * 60 * 1000 // 默认 7 天有效
+  maxAgeMs = SESSION_MAX_AGE_MS
 ): Promise<VerifiedSession | null> {
-  if (!token || typeof token !== 'string') return null;
+  if (!token || token.length > 1024) return null;
   const parts = token.split('.');
-  if (parts.length !== 3 && parts.length !== 4) return null;
+  if (parts.length !== 3 && parts.length !== 4 && parts.length !== 5) return null;
 
-  try {
-    const key = await getHmacKey(secret);
-
-    if (parts.length === 4) {
-      const [userId, timestampStr, versionStr, sigHex] = parts;
-      const timestamp = parseInt(timestampStr, 10);
-      if (isNaN(timestamp) || Date.now() - timestamp > maxAgeMs) {
-        return null;
-      }
-      const tokenVersion = parseInt(versionStr, 10);
-      if (isNaN(tokenVersion) || tokenVersion < 1) {
-        return null;
-      }
-
-      const payload = `${userId}.${timestampStr}.${versionStr}`;
-      const sigBytes = sigHex.match(/.{1,2}/g)?.map(byte => parseInt(byte, 16));
-      if (!sigBytes || sigBytes.length !== 32) return null;
-
-      const isValid = await crypto.subtle.verify(
-        'HMAC',
-        key,
-        new Uint8Array(sigBytes),
-        textEncoder.encode(payload)
-      );
-      return isValid ? { userId, tokenVersion } : null;
-    } else {
-      // 3 parts (legacy token: userId.timestamp.sig)
-      const [userId, timestampStr, sigHex] = parts;
-      const timestamp = parseInt(timestampStr, 10);
-      if (isNaN(timestamp) || Date.now() - timestamp > maxAgeMs) {
-        return null;
-      }
-      const payload = `${userId}.${timestampStr}`;
-      const sigBytes = sigHex.match(/.{1,2}/g)?.map(byte => parseInt(byte, 16));
-      if (!sigBytes || sigBytes.length !== 32) return null;
-
-      const isValid = await crypto.subtle.verify(
-        'HMAC',
-        key,
-        new Uint8Array(sigBytes),
-        textEncoder.encode(payload)
-      );
-      return isValid ? { userId, tokenVersion: 1 } : null;
-    }
-  } catch (err) {
-    console.error('Session signature verification error:', err);
+  const [userId, timestamp] = parts;
+  const version = parts.length === 3 ? '1' : parts[2];
+  const signature = parts[parts.length - 1];
+  const legacy = parts.length < 5;
+  if (!userId || !/^[1-9][0-9]{0,15}$/.test(timestamp) || !/^[1-9][0-9]{0,15}$/.test(version) ||
+      signature.length !== 64 || /[^0-9a-f]/.test(signature) ||
+      (!legacy && (parts[3].length !== 36 || !sessionIdPattern.test(parts[3])))) {
     return null;
   }
+
+  const issuedAt = Number(timestamp);
+  const tokenVersion = Number(version);
+  const expiresAt = issuedAt + maxAgeMs;
+  const now = Date.now();
+  if (!Number.isSafeInteger(issuedAt) || !Number.isSafeInteger(tokenVersion) ||
+      String(issuedAt) !== timestamp || String(tokenVersion) !== version ||
+      expiresAt <= now || issuedAt > now + CLOCK_SKEW_MS) {
+    return null;
+  }
+
+  const signatureBytes = Uint8Array.from(signature.match(/.{2}/g)!, hex => Number.parseInt(hex, 16));
+  const payload = parts.slice(0, -1).join('.');
+  const key = await getHmacKey(secret);
+  if (!await crypto.subtle.verify('HMAC', key, signatureBytes, textEncoder.encode(payload))) return null;
+
+  // Uses the canonical cookie digest so old KV revocation entries stay effective.
+  const sessionId = legacy
+    ? toHex(await crypto.subtle.digest('SHA-256', textEncoder.encode(token)))
+    : parts[3];
+  return { userId, tokenVersion, sessionId, expiresAt, legacy };
 }

@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 import { normalizeEmail } from '../../../../utils/validation';
 
@@ -15,7 +16,7 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
 
   try {
     const db = env.DB;
-    const data = await request.json();
+    const data = jsonObject(await request.json());
     const { expires_at } = data;
 
     if (!expires_at) {

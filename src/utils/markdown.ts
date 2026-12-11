@@ -1,13 +1,9 @@
 import { marked } from 'marked';
-import xss from 'xss';
+import xss, { cssFilter, getDefaultWhiteList, safeAttrValue } from 'xss';
 import { isSafeUrl } from './validation';
 
-const xssLib = xss as any;
-const getDefaultWhiteList = xssLib.getDefaultWhiteList || xssLib.default?.getDefaultWhiteList;
-const safeAttrValue = xssLib.safeAttrValue || xssLib.default?.safeAttrValue;
-
 const customWhiteList = {
-  ...(typeof getDefaultWhiteList === 'function' ? getDefaultWhiteList() : {}),
+  ...getDefaultWhiteList(),
   code: ['class'],
   pre: ['class'],
   span: ['class'],
@@ -31,11 +27,11 @@ const xssOptions = {
     if ((tag === 'a' && name === 'href') || (tag === 'img' && name === 'src')) {
       const trimmed = value.trim();
       if (trimmed.startsWith('#') && tag === 'a') {
-        return `href="${safeAttrValue(tag, name, trimmed, xss.cssFilter)}"`;
+        return `href="${safeAttrValue(tag, name, trimmed, cssFilter)}"`;
       }
       const safe = isSafeUrl(trimmed);
       if (!safe) return '';
-      return `${name}="${safeAttrValue(tag, name, safe, xss.cssFilter)}"`;
+      return `${name}="${safeAttrValue(tag, name, safe, cssFilter)}"`;
     }
     if (tag === 'input' && name === 'type') {
       return value === 'checkbox' ? 'type="checkbox"' : '';

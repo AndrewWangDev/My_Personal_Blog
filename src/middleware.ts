@@ -197,46 +197,36 @@ export const onRequest = defineMiddleware(async (context, rawNext) => {
     try {
       const sessionSecret = getSessionSecret(env);
       const sessionInfo = await verifySignedSession(sessionId, sessionSecret);
-      if (sessionInfo) {
-        // 检查当前 Session 是否已在 KV 黑名单中（单设备主动退出吊销）
-        const sessionKv = (env as any).SESSION;
-        let isRevoked = false;
-        if (sessionKv) {
-          try {
-            const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sessionId));
-            const hashHex = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
-            const val = await sessionKv.get(`revoked_session:${hashHex}`);
-            if (val) isRevoked = true;
-          } catch (kvErr) {
-            console.error('Session blacklist KV error:', kvErr);
-          }
-        }
+      if (!sessionInfo) {
+        context.cookies.delete('user_session', { path: '/' });
+      } else {
+        const db = env.DB;
+        if (!db) throw new Error('Session database unavailable');
+        const user = await db.prepare(`
+          SELECT u.id, u.username, u.role, u.token_version, u.email,
+                 EXISTS (SELECT 1 FROM deleted_users d WHERE d.email = u.email AND d.expires_at > datetime('now')) AS is_restricted,
+                 EXISTS (SELECT 1 FROM session_revocations WHERE session_id = ? AND expires_at > ?) AS is_revoked
+          FROM users u WHERE u.id = ?
+        `).bind(sessionInfo.sessionId, Date.now(), sessionInfo.userId).first<{
+          id: string; username: string; role: string; email: string; token_version: number | null;
+          is_restricted: number; is_revoked: number;
+        }>();
 
-        if (isRevoked) {
-          context.cookies.delete('user_session', { path: '/' });
+        if (user && !user.is_restricted && !user.is_revoked &&
+            Number(user.token_version || 1) === sessionInfo.tokenVersion) {
+          // Only old cookies can have a revocation marker written by the previous deployment.
+          const legacyKv = env.SESSION;
+          if (sessionInfo.legacy && !legacyKv) throw new Error('Legacy session revocation store unavailable');
+          const legacyRevoked = sessionInfo.legacy &&
+            await legacyKv?.get(`revoked_session:${sessionInfo.sessionId}`);
+          if (!legacyRevoked) context.locals.user = { ...user, token_version: sessionInfo.tokenVersion };
+          else context.cookies.delete('user_session', { path: '/' });
         } else {
-          const db = (env as any).DB;
-          if (db) {
-            const user = await db.prepare(`
-              SELECT u.id, u.username, u.role, u.token_version, u.email,
-                     (SELECT 1 FROM deleted_users d WHERE d.email = u.email AND d.expires_at > datetime('now')) as is_restricted
-              FROM users u WHERE u.id = ?
-            `).bind(sessionInfo.userId).first();
-
-            if (user) {
-              const isRestricted = Boolean(user.is_restricted);
-              const userTokenVersion = Number(user.token_version || 1);
-              if (isRestricted || userTokenVersion !== sessionInfo.tokenVersion) {
-                context.cookies.delete('user_session', { path: '/' });
-              } else {
-                context.locals.user = user;
-              }
-            }
-          }
+          context.cookies.delete('user_session', { path: '/' });
         }
       }
-    } catch(e) {
-      console.error('Middleware DB Error:', e);
+    } catch {
+      console.error('Unable to verify the session state');
     }
   }
 

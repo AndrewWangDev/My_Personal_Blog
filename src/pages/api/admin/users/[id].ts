@@ -1,8 +1,10 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
-import { hashPassword } from '../../../../utils/password';
+import { hashPassword, isValidNewPassword, PASSWORD_LENGTH_ERROR } from '../../../../utils/password';
 import { normalizeEmail } from '../../../../utils/validation';
+import { deleteAccount, getDeletionAccount } from '../../../../utils/account-deletion';
 
 // PUT: Update user details
 export const PUT: APIRoute = async ({ params, request, locals }) => {
@@ -17,25 +19,29 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
 
   try {
     const db = env.DB;
-    const data = await request.json();
-    const { email, newPassword } = data;
-
-    // Update basic info and revoke sessions if email is changed
-    if (email && typeof email === 'string' && email.trim().length > 0) {
-      await db.prepare('UPDATE users SET email = ?, token_version = token_version + 1 WHERE id = ?')
-        .bind(normalizeEmail(email), userId)
-        .run();
+    const { email, newPassword } = jsonObject(await request.json().catch(() => null));
+    const passwordRequested = newPassword !== undefined && newPassword !== '';
+    if (passwordRequested && !isValidNewPassword(newPassword)) {
+      return Response.json({ error: PASSWORD_LENGTH_ERROR }, { status: 400 });
     }
 
-    // If admin provided a new password, overwrite it and revoke all existing sessions
-    if (newPassword && newPassword.trim().length > 0) {
-      if (newPassword.length < 6) {
-        return new Response(JSON.stringify({ error: '新密码不能少于 6 位' }), { status: 400 });
+    const user = await getDeletionAccount(db, userId);
+    if (!user) {
+      return Response.json({ error: '用户不存在' }, { status: 404 });
+    }
+
+    const newEmail = typeof email === 'string' && email.trim() ? normalizeEmail(email) : user.email;
+    if (passwordRequested || newEmail !== user.email) {
+      const newHash = passwordRequested ? await hashPassword(newPassword) : user.password_hash;
+      const updated = await db.prepare(`
+        UPDATE users SET email = ?, password_hash = ?, token_version = COALESCE(token_version, 1) + 1
+        WHERE id = ? AND email = ? AND password_hash IS ? AND token_version IS ?
+        RETURNING id
+      `).bind(newEmail, newHash, userId, user.email, user.password_hash, user.token_version).first();
+
+      if (!updated) {
+        return Response.json({ error: '用户信息已变更，请刷新后重试' }, { status: 409 });
       }
-      const newHash = await hashPassword(newPassword);
-      await db.prepare('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?')
-        .bind(newHash, userId)
-        .run();
     }
 
     return new Response(JSON.stringify({ success: true, message: '用户信息已更新' }), { status: 200 });
@@ -64,28 +70,13 @@ export const DELETE: APIRoute = async ({ params, locals }) => {
   try {
     const db = env.DB;
 
-    // Get user email for restriction record
-    const user = await db.prepare('SELECT email FROM users WHERE id = ?').bind(userId).first();
-    if (!user || !user.email) {
-      return new Response(JSON.stringify({ error: '用户不存在' }), { status: 404 });
+    const user = await getDeletionAccount(db, userId);
+    if (!user) {
+      return Response.json({ error: '用户不存在' }, { status: 404 });
     }
-
-    const normalizedEmail = normalizeEmail(user.email);
-
-    // 使用 batch 原子级联清理所有关联表
-    await db.batch([
-      db.prepare('UPDATE comments SET is_deleted = 1, user_id = NULL WHERE user_id = ?').bind(userId),
-      db.prepare('DELETE FROM interactions WHERE user_id = ?').bind(userId),
-      db.prepare('DELETE FROM user_oauth_accounts WHERE user_id = ?').bind(userId),
-      db.prepare('DELETE FROM user_passkeys WHERE user_id = ?').bind(userId),
-      db.prepare('UPDATE complaints SET user_id = NULL WHERE user_id = ?').bind(userId),
-      db.prepare(`
-        INSERT INTO deleted_users (email, expires_at) 
-        VALUES (?, datetime('now', '+30 days')) 
-        ON CONFLICT(email) DO UPDATE SET expires_at = datetime('now', '+30 days')
-      `).bind(normalizedEmail),
-      db.prepare('DELETE FROM users WHERE id = ?').bind(userId)
-    ]);
+    if (!await deleteAccount(db, userId, user)) {
+      return Response.json({ error: '账号状态已变更，请刷新后重试' }, { status: 409 });
+    }
 
     return new Response(JSON.stringify({ success: true, message: '用户已注销' }), { status: 200 });
   } catch (err: any) {

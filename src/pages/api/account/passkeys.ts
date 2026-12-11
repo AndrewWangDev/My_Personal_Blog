@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../utils/json-object';
 import { env } from "cloudflare:workers";
-import { getUserCredentialSummary } from '../../../utils/credentials';
+import { removeCredential } from '../../../utils/credentials';
 
 export const GET: APIRoute = async ({ locals }) => {
   if (!locals.user) {
@@ -8,7 +9,7 @@ export const GET: APIRoute = async ({ locals }) => {
   }
 
   try {
-    const db = (env as any).DB;
+    const db = env.DB;
     if (!db) return new Response(JSON.stringify({ error: "DB error" }), { status: 500 });
 
     const { results } = await db.prepare(
@@ -28,30 +29,23 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
   }
 
   try {
-    const { id } = await request.json();
-    if (!id) {
+    const { id } = jsonObject(await request.json());
+    if (typeof id !== 'string' || !id) {
       return new Response(JSON.stringify({ error: "缺少通行密钥 ID" }), { status: 400 });
     }
 
-    const db = (env as any).DB;
+    const db = env.DB;
     if (!db) return new Response(JSON.stringify({ error: "DB error" }), { status: 500 });
 
-    // 1. 安全硬约束：检查是否为最后唯一的有效验证方式
-    const summary = await getUserCredentialSummary(db, locals.user.id);
-    if (!summary.canUnbindOrDelete) {
+    const result = await removeCredential(db, locals.user.id, 'passkey', id);
+    if (result === 'last') {
       return new Response(JSON.stringify({ 
         error: "无法删除：这是您当前唯一的登录凭据。请先设置登录密码或绑定第三方账号后再删除。",
         code: "DELETE_FORBIDDEN_LAST_CREDENTIAL"
       }), { status: 400 });
     }
 
-    // 2. 执行删除
-    const result = await db.prepare(
-      'DELETE FROM user_passkeys WHERE id = ? AND user_id = ?'
-    ).bind(id, locals.user.id).run();
-
-    const rowsAffected = result.meta?.changes ?? result.changes ?? 0;
-    if (rowsAffected > 0) {
+    if (result === 'removed') {
       return new Response(JSON.stringify({ success: true, message: "通行密钥已成功移除" }), { status: 200 });
     } else {
       return new Response(JSON.stringify({ error: "未找到该通行密钥" }), { status: 404 });

@@ -1,4 +1,5 @@
 // src/pages/api/auth/login.ts
+import { jsonObject } from '../../../utils/json-object';
 import type { APIRoute } from 'astro';
 import { env } from "cloudflare:workers";
 
@@ -14,10 +15,10 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
     const rawEmail = data.get('email') as string;
     const email = normalizeEmail(rawEmail);
-    const password = data.get('password') as string;
+    const password = data.get('password');
     const turnstileResponse = data.get('cf-turnstile-response') as string;
 
-    if (!email || !password || !turnstileResponse) {
+    if (!email || typeof password !== 'string' || !password || !turnstileResponse) {
       return new Response(JSON.stringify({ error: "请填写账号密码并完成人机验证" }), { status: 400 });
     }
 
@@ -37,8 +38,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: verifyParams,
     });
-    const turnstileOutcome = await turnstileCheck.json();
-    if (!turnstileOutcome.success) {
+    const turnstileOutcome = jsonObject(await turnstileCheck.json());
+    if (turnstileOutcome.success !== true) {
       return new Response(JSON.stringify({ error: "人机验证未通过，请重试" }), { status: 400 });
     }
 
@@ -50,9 +51,9 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
 
     // 2. 查找用户 (包含 token_version 用于会话管理)
-    const user = await db.prepare('SELECT id, password_hash, username, token_version FROM users WHERE LOWER(email) = ?').bind(email).first();
+    const user = await db.prepare('SELECT id, password_hash, username, token_version FROM users WHERE LOWER(email) = ?').bind(email).first<{ id: string; password_hash: string | null; username: string; token_version: number | null }>();
     
-    if (!user) {
+    if (!user?.password_hash) {
       return new Response(JSON.stringify({ error: "该邮箱尚未注册，请先注册" }), { status: 400 });
     }
 
@@ -62,19 +63,28 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       return new Response(JSON.stringify({ error: "密码错误，请检查后重试" }), { status: 400 });
     }
 
-    // 老用户密码哈希静默升级为加盐 PBKDF2
-    if (needsRehash) {
-      try {
-        const upgradedHash = await hashPassword(password);
-        await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(upgradedHash, user.id).run();
-      } catch (e) {
-        console.error('Password rehash error:', e);
-      }
+    const stillAllowed = `LOWER(email) = ? AND NOT EXISTS (
+      SELECT 1 FROM deleted_users WHERE LOWER(email) = ? AND expires_at > datetime('now')
+    )`;
+    const authenticated = needsRehash
+      ? await db.prepare(`
+          UPDATE users SET password_hash = ?
+          WHERE id = ? AND password_hash = ? AND token_version IS ? AND ` + stillAllowed + `
+          RETURNING token_version
+        `).bind(await hashPassword(password), user.id, user.password_hash, user.token_version, email, email)
+        .first<{ token_version: number | null }>()
+      : await db.prepare(`
+          SELECT token_version FROM users
+          WHERE id = ? AND password_hash = ? AND token_version IS ? AND ` + stillAllowed
+        ).bind(user.id, user.password_hash, user.token_version, email, email)
+        .first<{ token_version: number | null }>();
+
+    if (!authenticated) {
+      return Response.json({ error: '账号凭据已变更，请重新登录' }, { status: 409 });
     }
 
-    // 3. 登录成功，生成防篡改签名 Session 并种下 Cookie
     const sessionSecret = getSessionSecret(env);
-    const sessionToken = await createSignedSession(user.id as string, sessionSecret, user.token_version || 1);
+    const sessionToken = await createSignedSession(user.id, sessionSecret, authenticated.token_version ?? 1);
     cookies.set('user_session', sessionToken, {
       path: '/',
       httpOnly: true,

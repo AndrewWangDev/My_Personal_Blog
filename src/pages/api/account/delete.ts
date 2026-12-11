@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../utils/json-object';
 import { env } from "cloudflare:workers";
 import { verifyPassword } from '../../../utils/password';
-import { normalizeEmail } from '../../../utils/validation';
+import { deleteAccount, getDeletionAccount } from '../../../utils/account-deletion';
 
 export const DELETE: APIRoute = async ({ request, cookies, locals }) => {
   if (!locals.user) {
@@ -27,17 +28,24 @@ export const DELETE: APIRoute = async ({ request, cookies, locals }) => {
     }
 
     // 1. 获取用户信息以验证密码/身份
-    const user = await db.prepare('SELECT id, email, password_hash, auth_provider FROM users WHERE id = ?').bind(userId).first();
+    const user = await getDeletionAccount(db, userId);
     if (!user || !user.email) {
       return new Response(JSON.stringify({ error: '用户不存在' }), { status: 400 });
     }
 
+    if (user.role === 'admin') {
+      return Response.json({ error: '管理员账号不能自助注销' }, { status: 403 });
+    }
+    if (Number(user.token_version ?? 1) !== locals.user.token_version) {
+      return Response.json({ error: '会话已更新，请重新登录后重试' }, { status: 409 });
+    }
+
     // 2. 检查二次认证凭证 (密码或 OAuth 确认标记)
-    const body = await request.json().catch(() => ({}));
+    const body = jsonObject(await request.json().catch(() => ({})));
     const { password, confirmation } = body;
 
     if (user.password_hash) {
-      if (!password) {
+      if (typeof password !== 'string' || !password) {
         return new Response(JSON.stringify({ error: '请提供当前账号密码以验证注销' }), { status: 400 });
       }
       const { isValid } = await verifyPassword(password, user.password_hash);
@@ -50,22 +58,9 @@ export const DELETE: APIRoute = async ({ request, cookies, locals }) => {
       }
     }
 
-    const normalizedEmail = normalizeEmail(user.email);
-
-    // 3-6. 原子软删除评论并解除外键引用，硬删除关联记录，写入封禁名单并删除用户
-    await db.batch([
-      db.prepare('UPDATE comments SET is_deleted = 1, user_id = NULL WHERE user_id = ?').bind(userId),
-      db.prepare('DELETE FROM interactions WHERE user_id = ?').bind(userId),
-      db.prepare('DELETE FROM user_oauth_accounts WHERE user_id = ?').bind(userId),
-      db.prepare('DELETE FROM user_passkeys WHERE user_id = ?').bind(userId),
-      db.prepare('UPDATE complaints SET user_id = NULL WHERE user_id = ?').bind(userId),
-      db.prepare(`
-        INSERT INTO deleted_users (email, expires_at) 
-        VALUES (?, datetime('now', '+30 days')) 
-        ON CONFLICT(email) DO UPDATE SET expires_at = datetime('now', '+30 days')
-      `).bind(normalizedEmail),
-      db.prepare('DELETE FROM users WHERE id = ?').bind(userId)
-    ]);
+    if (!await deleteAccount(db, userId, user)) {
+      return Response.json({ error: '账号状态已变更，请刷新后重试' }, { status: 409 });
+    }
 
     // 7. 清除 Cookie
     cookies.delete('user_session', { path: '/' });

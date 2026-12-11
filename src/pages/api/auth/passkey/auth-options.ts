@@ -9,10 +9,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const challenge = generateRandomChallenge(32);
     const authSessionId = crypto.randomUUID();
 
-    // Store challenge in KV or D1 for 5 minutes
-    const sessionKv = (env as any).SESSION;
-    const db = (env as any).DB;
-    await storeWebAuthnChallenge(sessionKv, db, `passkey_auth_${authSessionId}`, challenge, 300);
+    await storeWebAuthnChallenge(env.DB, `passkey_auth_v2_${authSessionId}`, challenge);
 
     cookies.set('passkey_auth_session', authSessionId, {
       path: '/',

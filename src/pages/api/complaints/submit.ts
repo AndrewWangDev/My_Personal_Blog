@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -54,8 +55,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: verifyParams,
     });
-    const turnstileOutcome = await turnstileCheck.json();
-    if (!turnstileOutcome.success) {
+    const turnstileOutcome = jsonObject(await turnstileCheck.json());
+    if (turnstileOutcome.success !== true) {
       return new Response(JSON.stringify({ error: "人机验证未通过，请重试" }), { status: 400 });
     }
 

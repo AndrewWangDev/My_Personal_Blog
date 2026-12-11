@@ -1,5 +1,6 @@
 ---
 import Layout from '../../layouts/Layout.astro';
+import type { ResourceDetail } from '../../types/content';
 import CommentSection from '../../components/CommentSection.astro';
 import { env } from "cloudflare:workers";
 import { renderSafeMarkdown } from '../../utils/markdown';
@@ -10,9 +11,9 @@ import { ui, defaultLang } from '../../i18n/ui';
 const { id } = Astro.params;
 const db = env.DB;
 
-let resource = null;
+let resource: ResourceDetail | null = null;
 try {
-  resource = await db.prepare('SELECT * FROM resources WHERE id = ?').bind(id).first();
+  resource = await db.prepare('SELECT * FROM resources WHERE id = ?').bind(id).first<ResourceDetail>();
 } catch (error) {
   console.error("Error fetching resource details:", error);
 }
@@ -21,9 +22,14 @@ if (!resource) {
   return Astro.redirect('/404');
 }
 
+const rawTags = resource.tags;
 const tags = (() => {
-  try { return JSON.parse(resource.tags || '[]'); } 
-  catch { return []; }
+  try {
+    const parsed: unknown = JSON.parse(rawTags || '[]');
+    return Array.isArray(parsed) ? parsed.filter(tag => typeof tag === 'string') : [];
+  } catch {
+    return [];
+  }
 })();
 
 const lang = getLangFromRequest(Astro);
@@ -94,7 +100,7 @@ const isLoggedIn = Astro.cookies.has('user_session');
 			</div>
 			<div class="flex items-center space-x-4">
 				<div class="text-sm text-gray-400 dark:text-slate-500 font-medium">
-					{t['blog.published_at']} {new Date(resource.created_at).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+					{t['blog.published_at']} {new Date(resource.created_at ?? 0).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
 				</div>
 				<button type="button" aria-label={t['complaint.btn']} data-complaint-type="resource" data-complaint-id={id} class="flex items-center space-x-1.5 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 transition-all bg-gray-50 dark:bg-slate-800 px-3 py-1 text-xs rounded-lg shadow-sm border border-gray-100 dark:border-slate-700 font-medium" title={t['complaint.btn']}>
 					<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>

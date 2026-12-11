@@ -1,0 +1,108 @@
+const leaseDurationMs = 15_000;
+const forAvailableEmail = `NOT EXISTS (SELECT 1 FROM users WHERE LOWER(email) = ?1)
+  AND NOT EXISTS (
+    SELECT 1 FROM deleted_users WHERE LOWER(email) = ?1 AND expires_at > datetime('now')
+  )`;
+
+interface Delivery {
+  id: number;
+  request_lang: string;
+  delivery_status: 'sending' | 'uncertain' | 'accepted';
+  lease_until: number | null;
+  retryable: number;
+}
+
+interface Limits {
+  monthlyLimit: number;
+  dailyLimit: number;
+  hourlyLimit: number;
+  userDailyLimit: number;
+  domainDailyLimit: number;
+}
+
+export async function reserveEmailDelivery(db: D1Database, email: string, domain: string, requestId: string, lang: string, limits: Limits) {
+  const now = Date.now();
+  const lease = now + leaseDurationMs;
+  const inserted = await db.prepare(`
+    INSERT INTO email_logs (email, domain, request_id, request_lang, delivery_status, lease_until)
+    SELECT ?1, ?2, ?3, ?4, 'sending', ?5
+    WHERE ` + forAvailableEmail + `
+      AND (SELECT COUNT(*) FROM email_logs WHERE created_at > datetime('now', '-1 month')) < ?6
+      AND (SELECT COUNT(*) FROM email_logs WHERE created_at > datetime('now', '-1 day')) < ?7
+      AND (SELECT COUNT(*) FROM email_logs WHERE created_at > datetime('now', '-1 hour')) < ?8
+      AND (SELECT COUNT(*) FROM email_logs WHERE LOWER(email) = ?1 AND created_at > datetime('now', '-1 day')) < ?9
+      AND (SELECT COUNT(*) FROM email_logs WHERE domain = ?2 AND created_at > datetime('now', '-1 day')) < ?10
+    ON CONFLICT(request_id) DO NOTHING
+    RETURNING id
+  `).bind(email, domain, requestId, lang, lease, limits.monthlyLimit, limits.dailyLimit,
+    limits.hourlyLimit, limits.userDailyLimit, limits.domainDailyLimit).first<{ id: number }>();
+
+  if (inserted) {
+    return { state: 'claimed', id: inserted.id, lease, lang, firstAttempt: true } as const;
+  }
+
+  const existing = await db.prepare(`
+    SELECT id, request_lang, delivery_status, lease_until, created_at > datetime('now', '-5 minutes') AS retryable
+    FROM email_logs WHERE email = ?1 AND request_id = ?2 AND ` + forAvailableEmail
+  ).bind(email, requestId).first<Delivery>();
+  if (!existing) return { state: 'limit' } as const;
+  if (!existing.retryable) return { state: 'expired' } as const;
+  if (existing.delivery_status === 'accepted') return { state: 'accepted' } as const;
+
+  const resumed = await db.prepare(`
+    UPDATE email_logs SET delivery_status = 'sending', lease_until = ?3
+    WHERE email = ?1 AND request_id = ?2 AND delivery_status <> 'accepted'
+      AND (lease_until IS NULL OR lease_until <= ?4)
+      AND created_at > datetime('now', '-5 minutes') AND ` + forAvailableEmail + `
+    RETURNING id
+  `).bind(email, requestId, lease, now).first<{ id: number }>();
+
+  return resumed
+    ? { state: 'claimed', id: resumed.id, lease, lang: existing.request_lang, firstAttempt: false } as const
+    : { state: 'busy' } as const;
+}
+
+type Claim = Extract<Awaited<ReturnType<typeof reserveEmailDelivery>>, { state: 'claimed' }>;
+
+export async function recordEmailFailure(db: D1Database, claim: Claim, rejected: boolean) {
+  const scope = " WHERE id = ? AND delivery_status = 'sending' AND lease_until = ?";
+  const statement = rejected && claim.firstAttempt
+    ? 'DELETE FROM email_logs'
+    : "UPDATE email_logs SET delivery_status = 'uncertain', lease_until = NULL";
+  await db.prepare(statement + scope).bind(claim.id, claim.lease).run();
+}
+
+export async function acceptEmailDelivery(db: D1Database, email: string, claim: Claim, otp: string) {
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  const [verification] = await db.batch([
+    db.prepare(`
+      INSERT INTO email_verifications (email, code, expires_at)
+      SELECT ?1, ?2, ?3
+      WHERE ` + forAvailableEmail + `
+        AND EXISTS (
+          SELECT 1 FROM email_logs WHERE id = ?4 AND email = ?1
+            AND delivery_status = 'sending' AND lease_until = ?5
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM email_logs WHERE email = ?1 AND delivery_status = 'accepted' AND id > ?4
+        )
+      ON CONFLICT(email) DO UPDATE SET code = excluded.code, expires_at = excluded.expires_at
+      RETURNING email
+    `).bind(email, otp, expiresAt, claim.id, claim.lease),
+    db.prepare(`
+      UPDATE email_logs SET delivery_status = 'accepted', lease_until = NULL
+      WHERE id = ? AND email = ? AND delivery_status = 'sending' AND lease_until = ?
+    `).bind(claim.id, email, claim.lease),
+  ]);
+  return verification.results.length === 1;
+}
+
+export async function createDeliveryCode(email: string, requestId: string, secret: string) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+  );
+  // A retry needs the same message body. The unconfirmed code need not be stored.
+  const digest = await crypto.subtle.sign('HMAC', key, encoder.encode('email-verification:' + requestId + ':' + email));
+  return String(100000 + (new DataView(digest).getUint32(0) % 900000));
+}

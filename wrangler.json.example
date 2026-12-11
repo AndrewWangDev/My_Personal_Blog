@@ -1,5 +1,7 @@
 {
 	"name": "my_website",
+	"main": "./src/worker.ts",
+	"triggers": { "crons": ["*/15 * * * *"] },
 	"compatibility_date": "2024-05-11",
 	"kv_namespaces": [
 		{

@@ -12,11 +12,19 @@ CREATE TABLE IF NOT EXISTS users (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 1.4. 单会话撤销记录
+CREATE TABLE IF NOT EXISTS session_revocations (
+    session_id TEXT PRIMARY KEY NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_session_revocations_expiration ON session_revocations(expires_at);
+
 -- 1.5. 已注销用户表（用于防止恶意刷注册，保留邮箱1个月）
 CREATE TABLE IF NOT EXISTS deleted_users (
     email TEXT PRIMARY KEY,
     expires_at DATETIME
 );
+CREATE INDEX IF NOT EXISTS idx_deleted_users_expiration ON deleted_users(expires_at);
 
 -- 2. 博客评论表
 CREATE TABLE IF NOT EXISTS comments (
@@ -66,8 +74,13 @@ CREATE TABLE IF NOT EXISTS news (
     thumbnail_url TEXT,
     cover_url TEXT,
     content TEXT NOT NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    content_kind TEXT NOT NULL DEFAULT 'legacy' CHECK (content_kind IN ('legacy', 'editorial', 'ai_digest', 'feed_digest')),
+    source_name TEXT,
+    source_url TEXT,
+    source_published_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_news_source_url ON news(source_url);
 
 -- 6. 博客文章表
 CREATE TABLE IF NOT EXISTS blog_posts (
@@ -131,8 +144,11 @@ CREATE TABLE IF NOT EXISTS complaints (
     result TEXT,
     is_deleted_by_user INTEGER DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    retention_until DATETIME,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
+CREATE INDEX IF NOT EXISTS idx_complaints_retention ON complaints(retention_until)
+    WHERE details <> '' OR result IS NOT NULL;
 
 -- 预设默认的系统投诉上限 (如果不存在则插入)
 INSERT OR IGNORE INTO settings (key, value) VALUES ('max_user_complaints_daily', '5');
@@ -177,8 +193,13 @@ CREATE TABLE IF NOT EXISTS email_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email TEXT NOT NULL,
     domain TEXT NOT NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    request_id TEXT,
+    request_lang TEXT,
+    delivery_status TEXT NOT NULL DEFAULT 'accepted',
+    lease_until INTEGER
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_email_logs_request ON email_logs(request_id);
 CREATE INDEX IF NOT EXISTS idx_email_logs_created_at ON email_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_email_logs_email ON email_logs(email);
 

@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 export const PUT: APIRoute = async ({ params, request, locals }) => {
@@ -7,7 +8,7 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
   }
   try {
     const db = env.DB;
-    const data = await request.json();
+    const data = jsonObject(await request.json());
     const { title, summary, content, target_user_id } = data;
     
     await db.prepare('UPDATE notifications SET title = ?, summary = ?, content = ?, target_user_id = ? WHERE id = ?')

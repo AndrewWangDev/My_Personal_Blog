@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 import { normalizeEmail } from '../../../../utils/validation';
 
@@ -26,7 +27,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   try {
     const db = env.DB;
-    const data = await request.json();
+    const data = jsonObject(await request.json());
     const { email, expires_at } = data;
 
     const normalizedEmail = typeof email === 'string' ? normalizeEmail(email) : '';

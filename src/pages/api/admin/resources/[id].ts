@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 export const PUT: APIRoute = async ({ params, request, locals }) => {
@@ -9,7 +10,7 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
   if (!id) return new Response(JSON.stringify({ error: "Missing ID" }), { status: 400 });
 
   try {
-    const data = await request.json();
+    const data = jsonObject(await request.json());
     const { name, author, logo_url, cover_image_url, summary, details, tags, github_url, download_url } = data;
 
     if (!name || !summary) {

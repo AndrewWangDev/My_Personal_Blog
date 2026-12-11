@@ -1,11 +1,16 @@
 ---
+import { PASSWORD_LENGTH_PATTERN } from '../../utils/password';
 import Layout from '../../layouts/Layout.astro';
 import { getLangFromRequest } from '../../utils/lang';
 import { ui, defaultLang } from '../../i18n/ui';
 
 const lang = getLangFromRequest(Astro);
 const t = ui[lang as keyof typeof ui] || ui[defaultLang];
-const adminI18n = JSON.stringify(Object.fromEntries(Object.entries(t).filter(([k]) => k.startsWith('admin.'))));
+const adminI18n = JSON.stringify({
+  ...Object.fromEntries(Object.entries(t).filter(([k]) => k.startsWith('admin.'))),
+  'auth.pwd_tip': t['auth.pwd_tip'],
+  passwordLengthPattern: PASSWORD_LENGTH_PATTERN,
+});
 ---
 
 <Layout title="Admin Dashboard | Andrew Wang Dev">
@@ -178,7 +183,7 @@ const adminI18n = JSON.stringify(Object.fromEntries(Object.entries(t).filter(([k
             {t['admin.btn_cancel']}
           </button>
           <button type="button" id="admin-prompt-ok" class="flex-1 py-2.5 px-4 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md shadow-blue-600/20 active:scale-95 transition-all">
-            {t['admin.save'] || '确认'}
+            {'确认'}
           </button>
         </div>
       </div>
@@ -871,7 +876,7 @@ const adminI18n = JSON.stringify(Object.fromEntries(Object.entries(t).filter(([k
             </div>
             <div class="pt-4 border-t border-gray-100">
               <label class="block text-sm font-semibold text-gray-700 mb-2">${i18n['admin.form_reset_password']}</label>
-              <input type="password" name="newPassword" placeholder="${i18n['admin.form_new_password_placeholder']}" class="${ic}">
+              <input type="password" name="newPassword" pattern="${i18n.passwordLengthPattern}" title="${i18n['auth.pwd_tip']}" placeholder="${i18n['admin.form_new_password_placeholder']}" class="${ic}">
               <p class="text-xs text-gray-400 mt-1">${i18n['admin.form_password_hint']}</p>
             </div>
           `;

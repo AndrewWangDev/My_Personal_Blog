@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 export const GET: APIRoute = async ({ locals }) => {
@@ -20,7 +21,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
   try {
     const db = env.DB;
-    const data = await request.json();
+    const data = jsonObject(await request.json());
     const { title, author, summary, thumbnail_url, content } = data;
     if (!title || !content) {
       return new Response(JSON.stringify({ error: '标题和正文不能为空' }), { status: 400 });

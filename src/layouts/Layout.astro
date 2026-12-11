@@ -714,20 +714,22 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
       // Global Logout Handler
       const handleGlobalLogout = async () => {
         try {
-          await fetch('/api/auth/logout', { method: 'POST' });
+          const response = await fetch('/api/auth/logout', { method: 'POST' });
+          if (!response.ok) throw new Error('Logout failed');
           localStorage.removeItem('account_tab');
           window.location.href = '/login';
-        } catch(e) {
-          window.location.href = '/login';
+        } catch {
+          window.showToast?.(window.__toast_network_error || 'Unable to sign out. Please try again.', 'error');
         }
       };
       document.getElementById('desktop-logout-btn')?.addEventListener('click', handleGlobalLogout);
       document.getElementById('mobile-logout-btn')?.addEventListener('click', handleGlobalLogout);
 		</script>
-    <script define:vars={{ complaintSuccessMsg: t['complaint.success'], complaintLimitMsg: t['complaint.limit'], toastEmailCopiedMsg: t['toast.email_copied'] }}>
+    <script define:vars={{ complaintSuccessMsg: t['complaint.success'], complaintLimitMsg: t['complaint.limit'], toastEmailCopiedMsg: t['toast.email_copied'], toastNetworkErrorMsg: t['account.network_error'] }}>
       window.__complaint_success = complaintSuccessMsg;
       window.__complaint_limit = complaintLimitMsg;
       window.__toast_email_copied = toastEmailCopiedMsg;
+      window.__toast_network_error = toastNetworkErrorMsg;
     </script>
     <ComplaintModal lang={lang} />
     <button id="back-to-top" aria-label="Back to top" class="fixed bottom-8 right-8 p-3 bg-white dark:bg-slate-800 text-gray-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-50 dark:hover:bg-slate-700 shadow-md hover:shadow-lg border border-gray-100 dark:border-slate-700 rounded-full transition-all duration-300 opacity-0 pointer-events-none translate-y-4 z-50 group">

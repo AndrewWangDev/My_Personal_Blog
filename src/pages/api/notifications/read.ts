@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -10,7 +11,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   try {
-    const data = await request.json().catch(() => ({}));
+    const data = jsonObject(await request.json().catch(() => ({})));
     const id = Number(data.id);
     if (!id || isNaN(id)) {
       return new Response(JSON.stringify({ error: '无效的通知ID' }), { 

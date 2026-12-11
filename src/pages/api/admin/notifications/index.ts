@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 export const GET: APIRoute = async ({ locals }) => {
@@ -24,7 +25,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
   try {
     const db = env.DB;
-    const data = await request.json();
+    const data = jsonObject(await request.json());
     const { title, summary, content, target_user_id } = data;
     
     if (!title || !content) {

@@ -14,7 +14,7 @@ export function base64UrlEncode(buffer: ArrayBuffer | Uint8Array): string {
     .replace(/=+$/, '');
 }
 
-export function base64UrlDecode(str: string): Uint8Array {
+export function base64UrlDecode(str: string): Uint8Array<ArrayBuffer> {
   let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
   while (base64.length % 4) {
     base64 += '=';
@@ -163,7 +163,7 @@ function encodeDerLength(len: number): Uint8Array {
   return new Uint8Array([0x82, (len >> 8) & 0xff, len & 0xff]);
 }
 
-function encodeDerTlv(tag: number, value: Uint8Array): Uint8Array {
+function encodeDerTlv(tag: number, value: Uint8Array): Uint8Array<ArrayBuffer> {
   const lenBytes = encodeDerLength(value.length);
   const out = new Uint8Array(1 + lenBytes.length + value.length);
   out[0] = tag;
@@ -187,7 +187,7 @@ function encodeDerPositiveInteger(bytes: Uint8Array): Uint8Array {
   return encodeDerTlv(0x02, trimmed);
 }
 
-function concatBytes(...chunks: Uint8Array[]): Uint8Array {
+function concatBytes(...chunks: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const total = chunks.reduce((sum, c) => sum + c.length, 0);
   const out = new Uint8Array(total);
   let offset = 0;
@@ -289,50 +289,32 @@ export async function parseAndVerifyAttestation(
   return { publicKeySpki, signCount };
 }
 
-// ========== Server-Side Challenge Storage (KV primary, D1 fallback, zero client cookie trust) ==========
 export async function storeWebAuthnChallenge(
-  kv: any,
-  db: any,
+  db: D1Database,
   key: string,
   challenge: string,
   ttlSeconds = 300
 ): Promise<void> {
-  if (kv) {
-    await kv.put(key, challenge, { expirationTtl: ttlSeconds });
-    return;
-  }
-  if (!db) {
-    throw new Error('Neither SESSION KV nor DB binding is available for WebAuthn challenge storage');
-  }
-  await db.prepare(
-    'CREATE TABLE IF NOT EXISTS webauthn_challenges (id TEXT PRIMARY KEY, challenge TEXT NOT NULL, expires_at INTEGER NOT NULL)'
-  ).run();
   const now = Date.now();
-  const expiresAt = now + ttlSeconds * 1000;
   await db.batch([
-    db.prepare('DELETE FROM webauthn_challenges WHERE expires_at < ?').bind(now),
-    db.prepare('INSERT OR REPLACE INTO webauthn_challenges (id, challenge, expires_at) VALUES (?, ?, ?)').bind(key, challenge, expiresAt),
+    db.prepare('DELETE FROM webauthn_challenges WHERE expires_at <= ?').bind(now),
+    db.prepare('INSERT INTO webauthn_challenges (id, challenge, expires_at) VALUES (?, ?, ?)')
+      .bind(key, challenge, now + ttlSeconds * 1000),
   ]);
 }
 
-export async function consumeWebAuthnChallenge(kv: any, db: any, key: string): Promise<string> {
-  if (kv) {
-    const val = (await kv.get(key)) || '';
-    if (val) await kv.delete(key);
-    return val;
-  }
-  if (!db) {
-    throw new Error('Neither SESSION KV nor DB binding is available for WebAuthn challenge verification');
-  }
-  await db.prepare(
-    'CREATE TABLE IF NOT EXISTS webauthn_challenges (id TEXT PRIMARY KEY, challenge TEXT NOT NULL, expires_at INTEGER NOT NULL)'
-  ).run();
-  const row = await db.prepare('SELECT challenge, expires_at FROM webauthn_challenges WHERE id = ?').bind(key).first();
-  await db.prepare('DELETE FROM webauthn_challenges WHERE id = ?').bind(key).run();
-  if (!row || Number(row.expires_at) < Date.now()) {
-    return '';
-  }
-  return String(row.challenge || '');
+export async function consumeWebAuthnChallenge(
+  db: D1Database,
+  key: string,
+  challenge: string
+): Promise<boolean> {
+  if (typeof challenge !== 'string' || !challenge) return false;
+  const consumed = await db.prepare(`
+    DELETE FROM webauthn_challenges
+    WHERE id = ? AND expires_at > ? AND challenge = ?
+    RETURNING id
+  `).bind(key, Date.now(), challenge).first<string>('id');
+  return consumed !== null;
 }
 
 // Convert SPKI or raw public key and verify signature using Web Crypto
@@ -410,7 +392,7 @@ export async function verifySignature(
 }
 
 // Convert ASN.1 DER ECDSA signature to IEEE P1363 (64 bytes R || S)
-function derToRawSignature(derBytes: Uint8Array): Uint8Array {
+function derToRawSignature(derBytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
   if (derBytes.length === 64) {
     return derBytes; // Already raw
   }

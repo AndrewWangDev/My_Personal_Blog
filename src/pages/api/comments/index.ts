@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 export const GET: APIRoute = async ({ request, locals }) => {
@@ -69,7 +70,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const userId = locals.user.id;
 
   try {
-    const { postId, content, parentId } = await request.json();
+    const { postId, content, parentId } = jsonObject(await request.json());
 
     if (typeof postId !== 'string' || !/^(guestbook|(blog|news|res)_[a-zA-Z0-9_-]{1,64})$/.test(postId)) {
       return new Response(JSON.stringify({ error: "无效的目标帖子 ID" }), { status: 400 });

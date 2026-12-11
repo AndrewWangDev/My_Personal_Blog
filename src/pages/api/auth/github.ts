@@ -1,11 +1,14 @@
-import type { APIRoute } from 'astro';
+import type { APIRoute, AstroCookies } from 'astro';
+import { jsonObject } from '../../../utils/json-object';
 import { env } from "cloudflare:workers";
-import { isOAuthBoundToAnotherUser } from '../../../utils/credentials';
-import { createSignedSession, getSessionSecret } from '../../../utils/session';
+import { completeOAuth } from '../../../utils/oauth';
+import { getSessionSecret } from '../../../utils/session';
 import { normalizeEmail } from '../../../utils/validation';
 
-// Helper to process GitHub user profile and execute 4-step state machine
-async function processGitHubAuth(githubToken: string, currentSessionId: string | undefined, action: string | undefined, db: any, cookies: any, sessionSecret: string, verifiedUserId?: string | null) {
+async function processGitHubAuth(
+  githubToken: string, action: unknown, db: D1Database, cookies: AstroCookies,
+  sessionSecret: string, sessionUser?: App.Locals['user'],
+) {
   // 1. Fetch GitHub User Profile
   const userRes = await fetch('https://api.github.com/user', {
     headers: {
@@ -17,9 +20,12 @@ async function processGitHubAuth(githubToken: string, currentSessionId: string |
   if (!userRes.ok) {
     throw new Error('获取 GitHub 用户信息失败');
   }
-  const githubUser = await userRes.json();
+  const githubUser = jsonObject(await userRes.json());
+  if (typeof githubUser.id !== 'number' || !Number.isSafeInteger(githubUser.id) || githubUser.id <= 0) {
+    return { status: 401, data: { error: 'GitHub 未返回有效账号标识' } };
+  }
   const githubId = String(githubUser.id);
-  const githubUsername = githubUser.login || 'GitHubUser';
+  const githubUsername = typeof githubUser.login === 'string' && githubUser.login ? githubUser.login : 'GitHubUser';
 
   // 2. Fetch GitHub Verified Emails
   const emailsRes = await fetch('https://api.github.com/user/emails', {
@@ -35,13 +41,14 @@ async function processGitHubAuth(githubToken: string, currentSessionId: string |
     const emails = await emailsRes.json();
     if (Array.isArray(emails)) {
       // Find primary verified email first
-      const primary = emails.find((e: any) => e.primary && e.verified);
-      if (primary && primary.email) {
+      const emailRecords = emails.map(jsonObject);
+      const primary = emailRecords.find(email => email.primary === true && email.verified === true);
+      if (primary && typeof primary.email === 'string') {
         primaryVerifiedEmail = primary.email.trim();
       } else {
         // Fallback to any verified email
-        const anyVerified = emails.find((e: any) => e.verified);
-        if (anyVerified && anyVerified.email) {
+        const anyVerified = emailRecords.find(email => email.verified === true);
+        if (anyVerified && typeof anyVerified.email === 'string') {
           primaryVerifiedEmail = anyVerified.email.trim();
         }
       }
@@ -58,154 +65,9 @@ async function processGitHubAuth(githubToken: string, currentSessionId: string |
 
   primaryVerifiedEmail = normalizeEmail(primaryVerifiedEmail);
 
-  // 检查账号封禁限制
-  const restricted = await db.prepare(
-    "SELECT email FROM deleted_users WHERE LOWER(email) = ? AND expires_at > datetime('now')"
-  ).bind(primaryVerifiedEmail).first();
-
-  if (restricted) {
-    return {
-      status: 403,
-      data: { error: "该账号目前处于封禁限制状态，无法登录或注册" }
-    };
-  }
-
-  // A. 如果是已登录用户在个人中心发起【绑定 GitHub】
-  if (action === 'bind') {
-    if (!verifiedUserId) {
-      return { status: 401, data: { error: "登录已失效或受限，请重新登录" } };
-    }
-    const currentUser = await db.prepare('SELECT id FROM users WHERE id = ?').bind(verifiedUserId).first();
-    if (!currentUser) {
-      return { status: 401, data: { error: "登录已失效，请重新登录" } };
-    }
-
-    // 检查该 GitHub ID 是否已被其他账号绑定（不允许覆盖绑定）
-    const conflictCheck = await isOAuthBoundToAnotherUser(db, 'github', githubId, currentUser.id);
-    if (conflictCheck.conflict) {
-      return { 
-        status: 409, 
-        data: { error: "该 GitHub 账号已被其他用户绑定，不允许覆盖绑定" } 
-      };
-    }
-
-    await db.prepare(`
-      INSERT INTO user_oauth_accounts (user_id, provider, provider_user_id, provider_email)
-      VALUES (?, 'github', ?, ?)
-      ON CONFLICT(user_id, provider) DO UPDATE SET 
-        provider_user_id = excluded.provider_user_id,
-        provider_email = excluded.provider_email
-    `).bind(currentUser.id, githubId, primaryVerifiedEmail).run();
-
-    return { 
-      status: 200, 
-      data: { success: true, message: "GitHub 账号绑定成功" } 
-    };
-  }
-
-  // B. 第三方登录 / 注册四步状态机
-
-  // 规则 (2): 检查用户 ID 是否关联到某一个账号？若已经关联，使用关联账号登录
-  const linkedAccount = await db.prepare(
-    'SELECT user_id FROM user_oauth_accounts WHERE provider = ? AND provider_user_id = ?'
-  ).bind('github', githubId).first();
-
-  if (linkedAccount) {
-    const user = await db.prepare(`
-      SELECT u.id, u.username, u.role, u.token_version,
-             (SELECT 1 FROM deleted_users d WHERE (LOWER(d.email) = LOWER(u.email) OR LOWER(d.email) = ?) AND d.expires_at > datetime('now')) as is_restricted
-      FROM users u WHERE u.id = ?
-    `).bind(primaryVerifiedEmail, linkedAccount.user_id).first();
-
-    if (user) {
-      if (user.is_restricted) {
-        return { status: 403, data: { error: "该账号目前处于封禁限制状态，无法登录" } };
-      }
-
-      const sessionToken = await createSignedSession(user.id, sessionSecret, (user as any).token_version || 1);
-      cookies.set('user_session', sessionToken, {
-        path: '/',
-        httpOnly: true,
-        secure: true,
-        sameSite: 'lax',
-        maxAge: 60 * 60 * 24 * 7
-      });
-      return { status: 200, data: { success: true, message: "GitHub 登录成功", user: { id: user.id, username: user.username, role: user.role } } };
-    }
-  }
-
-  // 规则 (3): 如果没有关联，检查用户邮箱是否为某一个账号的邮箱？若是，使用此账号登录；并将第三方账号ID绑定到此账号
-  const userByEmail = await db.prepare(`
-    SELECT u.id, u.username, u.role, u.token_version,
-           (SELECT 1 FROM deleted_users d WHERE LOWER(d.email) = LOWER(u.email) AND d.expires_at > datetime('now')) as is_restricted
-    FROM users u WHERE LOWER(u.email) = ?
-  `).bind(primaryVerifiedEmail).first();
-
-  if (userByEmail) {
-    if (userByEmail.is_restricted) {
-      return { status: 403, data: { error: "该账号目前处于封禁限制状态，无法登录" } };
-    }
-
-    const conflictCheck = await isOAuthBoundToAnotherUser(db, 'github', githubId, userByEmail.id);
-    if (conflictCheck.conflict) {
-      return { 
-        status: 409, 
-        data: { error: "该 GitHub 账号已被其他用户关联，无法合并登录" } 
-      };
-    }
-
-    await db.prepare(`
-      INSERT INTO user_oauth_accounts (user_id, provider, provider_user_id, provider_email)
-      VALUES (?, 'github', ?, ?)
-      ON CONFLICT(user_id, provider) DO UPDATE SET 
-        provider_user_id = excluded.provider_user_id,
-        provider_email = excluded.provider_email
-    `).bind(userByEmail.id, githubId, primaryVerifiedEmail).run();
-
-    const sessionToken = await createSignedSession(userByEmail.id, sessionSecret, (userByEmail as any).token_version || 1);
-    cookies.set('user_session', sessionToken, {
-      path: '/',
-      httpOnly: true,
-      secure: true,
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 24 * 7
-    });
-
-    return { 
-      status: 200, 
-      data: { success: true, message: "GitHub 登录成功并已自动关联账户", user: { id: userByEmail.id, username: userByEmail.username, role: userByEmail.role } } 
-    };
-  }
-
-  // 规则 (4): 如果不是，使用该邮箱注册一个新账号，将第三方账号 ID 绑定到此账号
-  const newUserId = crypto.randomUUID();
-
-  await db.batch([
-    db.prepare(`
-      INSERT INTO users (id, username, email, role, token_version, created_at)
-      VALUES (?, ?, ?, 'user', 1, CURRENT_TIMESTAMP)
-    `).bind(newUserId, githubUsername, primaryVerifiedEmail),
-    db.prepare(`
-      INSERT INTO user_oauth_accounts (user_id, provider, provider_user_id, provider_email)
-      VALUES (?, 'github', ?, ?)
-    `).bind(newUserId, githubId, primaryVerifiedEmail)
-  ]);
-
-  const newUser = { id: newUserId, username: githubUsername, role: 'user' };
-
-  const sessionToken = await createSignedSession(newUser.id, sessionSecret, 1);
-  cookies.set('user_session', sessionToken, {
-    path: '/',
-    httpOnly: true,
-    secure: true,
-    sameSite: 'lax',
-    maxAge: 60 * 60 * 24 * 7
-  });
-
-  return { 
-    status: 201, 
-    data: { success: true, message: "GitHub 注册并登录成功", user: newUser } 
-  };
+  return completeOAuth(db, cookies, sessionSecret, {
+    provider: 'github', providerId: githubId, email: primaryVerifiedEmail, username: githubUsername,
+  }, action === 'bind', sessionUser);
 }
 
 export const GET: APIRoute = async ({ request, cookies, redirect, locals }) => {
@@ -265,20 +127,20 @@ export const GET: APIRoute = async ({ request, cookies, redirect, locals }) => {
       })
     });
 
-    const tokenData = await tokenRes.json();
-    if (tokenData.error || !tokenData.access_token) {
+    const tokenData = jsonObject(await tokenRes.json());
+    if (!tokenRes.ok || typeof tokenData.access_token !== 'string' || !tokenData.access_token || tokenData.error) {
       return redirect('/login?error=' + encodeURIComponent('GitHub 授权失败: ' + (tokenData.error_description || tokenData.error)), 302);
     }
 
-    const db = (env as any).DB;
+    const db = env.DB;
     const sessionSecret = getSessionSecret(env);
-    const currentSessionId = cookies.get('user_session')?.value;
 
-    const result = await processGitHubAuth(tokenData.access_token, currentSessionId, cookieAction, db, cookies, sessionSecret, locals.user?.id);
+    const result = await processGitHubAuth(tokenData.access_token, cookieAction, db, cookies, sessionSecret, locals.user);
 
     if (result.status >= 400) {
       const errTarget = cookieAction === 'bind' ? '/account?error=' : '/login?error=';
-      return redirect(errTarget + encodeURIComponent(result.data.error || 'GitHub 认证失败'), 302);
+      const message = 'error' in result.data ? result.data.error : 'GitHub 认证失败';
+      return redirect(errTarget + encodeURIComponent(message), 302);
     }
 
     if (cookieAction === 'bind') {
@@ -294,8 +156,8 @@ export const GET: APIRoute = async ({ request, cookies, redirect, locals }) => {
 
 export const POST: APIRoute = async ({ request, cookies, locals }) => {
   try {
-    const { code, state, action } = await request.json();
-    if (!code) {
+    const { code, state, action } = jsonObject(await request.json());
+    if (typeof code !== 'string' || !code) {
       return new Response(JSON.stringify({ error: "缺少 GitHub 授权 Code" }), { status: 400 });
     }
 
@@ -320,16 +182,15 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code })
     });
 
-    const tokenData = await tokenRes.json();
-    if (tokenData.error || !tokenData.access_token) {
+    const tokenData = jsonObject(await tokenRes.json());
+    if (!tokenRes.ok || typeof tokenData.access_token !== 'string' || !tokenData.access_token || tokenData.error) {
       return new Response(JSON.stringify({ error: tokenData.error_description || "换取 Token 失败" }), { status: 401 });
     }
 
-    const db = (env as any).DB;
+    const db = env.DB;
     const sessionSecret = getSessionSecret(env);
-    const currentSessionId = cookies.get('user_session')?.value;
 
-    const result = await processGitHubAuth(tokenData.access_token, currentSessionId, action, db, cookies, sessionSecret, locals.user?.id);
+    const result = await processGitHubAuth(tokenData.access_token, action, db, cookies, sessionSecret, locals.user);
     return new Response(JSON.stringify(result.data), { status: result.status });
   } catch (error: any) {
     console.error("GitHub Auth Error:", error);

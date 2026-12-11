@@ -2,8 +2,7 @@ import type { APIRoute } from 'astro';
 import { env } from "cloudflare:workers";
 import { generateRandomChallenge, base64UrlEncode, storeWebAuthnChallenge } from '../../../../utils/webauthn';
 
-export const POST: APIRoute = async ({ request, locals }) => {
-  const db = (env as any).DB;
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
   const user = locals.user;
   if (!user) {
     return new Response(JSON.stringify({ error: "请先登录" }), { status: 401 });
@@ -14,9 +13,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const rpId = url.hostname;
     const challenge = generateRandomChallenge(32);
 
-    // Save challenge in KV (or D1 fallback) with 5-minute TTL
-    const sessionKv = (env as any).SESSION;
-    await storeWebAuthnChallenge(sessionKv, db, `passkey_reg_${user.id}`, challenge, 300);
+    const registrationId = crypto.randomUUID();
+    await storeWebAuthnChallenge(env.DB, `passkey_reg_v2_${user.id}_${registrationId}`, challenge);
+    cookies.set('passkey_reg_ch', registrationId, {
+      path: '/',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      maxAge: 300
+    });
 
     const userIdBytes = new TextEncoder().encode(user.id);
     const userHandle = base64UrlEncode(userIdBytes);
@@ -29,8 +34,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       },
       user: {
         id: userHandle,
-        name: user.username || user.email,
-        displayName: user.username || user.email
+        name: user.username || user.id,
+        displayName: user.username || user.id
       },
       pubKeyCredParams: [
         { type: "public-key", alg: -7 },   // ES256 (P-256)

@@ -1,6 +1,13 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../utils/json-object';
 import { env as cfEnv } from "cloudflare:workers";
 import { escapeHtml, isAllowedEmailDomain, normalizeEmail } from "../../../utils/validation";
+
+import { getSessionSecret } from '../../../utils/session';
+import { acceptEmailDelivery, createDeliveryCode, recordEmailFailure, reserveEmailDelivery } from '../../../utils/email-delivery';
+
+const requestIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const explicitRejections = new Set([400, 401, 403, 404, 405, 413, 415, 422, 429]);
 
 const templates: Record<string, any> = {
   zh: {
@@ -53,19 +60,21 @@ const templates: Record<string, any> = {
 export const POST: APIRoute = async (context) => {
   const { request, cookies } = context;
   try {
-    const body = await request.json();
-    const email = normalizeEmail(body?.email);
-    const { turnstileResponse } = body;
+    const body = jsonObject(await request.json());
+    const email = normalizeEmail(body.email);
+    const { turnstileResponse, requestId = crypto.randomUUID() } = body;
+    if (typeof requestId !== 'string' || !requestIdPattern.test(requestId)) {
+      return Response.json({ error: '邮件发送请求格式错误' }, { status: 400 });
+    }
     if (!email) return new Response(JSON.stringify({ error: "邮箱不能为空" }), { status: 400 });
     if (!isAllowedEmailDomain(email)) return new Response(JSON.stringify({ error: "仅支持 Gmail, Outlook, Yahoo, Hotmail, iCloud, Proton 邮箱，请更换重试" }), { status: 400 });
-    if (!turnstileResponse) return new Response(JSON.stringify({ error: "请先完成人机验证" }), { status: 400 });
+    if (typeof turnstileResponse !== 'string' || !turnstileResponse) return new Response(JSON.stringify({ error: "请先完成人机验证" }), { status: 400 });
 
-    const db = (cfEnv as any).DB;
+    const db = cfEnv.DB;
     if (!db) return new Response(JSON.stringify({ error: "数据库连接失败" }), { status: 500 });
     
     const domain = email.split('@')[1];
     const lang = cookies.get('lang')?.value || 'zh';
-    const t = templates[lang] || templates.zh;
 
     // 0. 检查是否在限制封禁名单中
     const restricted = await db.prepare("SELECT email FROM deleted_users WHERE LOWER(email) = ? AND expires_at > datetime('now')").bind(email).first();
@@ -98,8 +107,8 @@ export const POST: APIRoute = async (context) => {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: verifyParams,
     });
-    const turnstileOutcome = await turnstileCheck.json() as any;
-    if (!turnstileOutcome.success) {
+    const turnstileOutcome = jsonObject(await turnstileCheck.json());
+    if (turnstileOutcome.success !== true) {
       return new Response(JSON.stringify({ error: "人机验证失效，请刷新重试" }), { status: 400 });
     }
 
@@ -122,42 +131,32 @@ export const POST: APIRoute = async (context) => {
     const userDailyLimit = settings['email_user_daily_limit'] || 3;
     const domainDailyLimit = settings['email_domain_daily_limit'] || 20;
 
-    // 2. 频率限制检查
-    const monthlyTotalRow = await db.prepare("SELECT count(*) as count FROM email_logs WHERE created_at > datetime('now', '-1 month')").first() as any;
-    const monthlyTotal = monthlyTotalRow?.count || 0;
-    if (monthlyTotal >= monthlyLimit) return new Response(JSON.stringify({ error: "系统繁忙，请使用其他注册方式" }), { status: 429 });
-
-    const dailyTotalRow = await db.prepare("SELECT count(*) as count FROM email_logs WHERE created_at > datetime('now', '-1 day')").first() as any;
-    const dailyTotal = dailyTotalRow?.count || 0;
-    if (dailyTotal >= dailyLimit) return new Response(JSON.stringify({ error: "系统繁忙，请使用其他注册方式" }), { status: 429 });
-
-    const hourlyTotalRow = await db.prepare("SELECT count(*) as count FROM email_logs WHERE created_at > datetime('now', '-1 hour')").first() as any;
-    const hourlyTotal = hourlyTotalRow?.count || 0;
-    if (hourlyTotal >= hourlyLimit) return new Response(JSON.stringify({ error: "系统繁忙，请使用其他注册方式" }), { status: 429 });
-
-    const userDailyRow = await db.prepare("SELECT count(*) as count FROM email_logs WHERE LOWER(email) = ? AND created_at > datetime('now', '-1 day')").bind(email).first() as any;
-    const userDaily = userDailyRow?.count || 0;
-    if (userDaily >= userDailyLimit) return new Response(JSON.stringify({ error: "该邮箱今日发送次数已达上限" }), { status: 429 });
-
-    const domainDailyRow = await db.prepare("SELECT count(*) as count FROM email_logs WHERE domain = ? AND created_at > datetime('now', '-1 day')").bind(domain).first() as any;
-    const domainDaily = domainDailyRow?.count || 0;
-    if (domainDaily >= domainDailyLimit) return new Response(JSON.stringify({ error: "系统繁忙，请稍后再试" }), { status: 429 });
-
-    // 3. 生成密码学安全验证码 (CSPRNG 6 位数字)
-    const randomBuffer = new Uint32Array(1);
-    crypto.getRandomValues(randomBuffer);
-    const otp = (100000 + (randomBuffer[0] % 900000)).toString();
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString(); // 5分钟有效
-
-    // 4. 发送邮件 (Resend API)
     const resendApiKey = (cfEnv as any).RESEND_API_KEY;
-    if (!resendApiKey) return new Response(JSON.stringify({ error: "邮件服务配置错误" }), { status: 500 });
+    if (!resendApiKey) return Response.json({ error: '邮件服务配置错误' }, { status: 500 });
 
+    const otp = await createDeliveryCode(email, requestId, getSessionSecret(cfEnv));
+    const delivery = await reserveEmailDelivery(db, email, domain, requestId, Object.hasOwn(templates, lang) ? lang : 'zh', {
+      monthlyLimit, dailyLimit, hourlyLimit, userDailyLimit, domainDailyLimit,
+    });
+    if (delivery.state === 'limit') {
+      return Response.json({ error: '已达到发送额度，请稍后再试' }, { status: 429 });
+    }
+    if (delivery.state === 'expired') {
+      return Response.json({ error: '发送请求已过期，请重新获取验证码' }, { status: 409 });
+    }
+    if (delivery.state === 'accepted') return Response.json({ success: true });
+    if (delivery.state === 'busy') {
+      return Response.json({ error: '邮件发送仍在处理，请稍后重试', retryable: true }, { status: 409 });
+    }
+
+    const t = templates[delivery.lang];
     const emailRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',
+      signal: AbortSignal.timeout(10_000),
       headers: {
         'Authorization': `Bearer ${resendApiKey}`,
         'Content-Type': 'application/json',
+        'Idempotency-Key': 'registration-code/' + requestId,
       },
       body: JSON.stringify({
         from: 'Andrew Wang Dev <noreply@andrewwangdev.com>',
@@ -185,23 +184,30 @@ export const POST: APIRoute = async (context) => {
           </div>
         `
       }),
+     }).catch(async () => {
+      await recordEmailFailure(db, delivery, false);
+      return null;
     });
 
-    if (!emailRes.ok) {
-      const err = await emailRes.json();
-      console.error("Resend API Error:", err);
-      return new Response(JSON.stringify({ error: "邮件发送失败，请稍后重试" }), { status: 500 });
+    if (!emailRes) {
+      return Response.json({ error: '邮件发送结果待确认，请重试', retryable: true }, { status: 503 });
     }
 
-    await db.batch([
-      db.prepare("INSERT OR REPLACE INTO email_verifications (email, code, expires_at) VALUES (?, ?, ?)").bind(email, otp, expiresAt),
-      db.prepare("INSERT INTO email_logs (email, domain) VALUES (?, ?)").bind(email, domain)
-    ]);
+    if (!emailRes.ok) {
+      const rejected = explicitRejections.has(emailRes.status);
+      await recordEmailFailure(db, delivery, rejected);
+      console.warn('Registration mail provider returned status', emailRes.status);
+      const retryable = !rejected || !delivery.firstAttempt;
+      return Response.json({ error: '邮件发送未确认，请稍后重试', retryable }, { status: 503 });
+    }
 
-    return new Response(JSON.stringify({ success: true }));
+    if (!await acceptEmailDelivery(db, email, delivery, otp)) {
+      return Response.json({ error: '当前请求无法启用验证码，请重新获取', retryable: false }, { status: 409 });
+    }
 
-  } catch (error: any) {
-    console.error("Send code error:", error);
-    return new Response(JSON.stringify({ error: "系统繁忙，请稍后再试" }), { status: 500 });
+    return Response.json({ success: true });
+  } catch {
+    console.error('Unable to process registration mail');
+    return Response.json({ error: '系统繁忙，请稍后再试', retryable: true }, { status: 503 });
   }
 };

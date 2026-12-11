@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 // PUT: Edit guestbook message content
@@ -8,9 +9,9 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
   }
   try {
     const db = env.DB;
-    const data = await request.json();
+    const data = jsonObject(await request.json());
     const { content } = data;
-    if (!content || !content.trim()) {
+    if (typeof content !== 'string' || !content.trim()) {
       return new Response(JSON.stringify({ error: '内容不能为空' }), { status: 400 });
     }
     await db.prepare('UPDATE comments SET content = ? WHERE id = ? AND post_id = ?')

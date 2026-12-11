@@ -1,5 +1,6 @@
 ---
 import Layout from '../../layouts/Layout.astro';
+import type { NewsDetail } from '../../types/content';
 import CommentSection from '../../components/CommentSection.astro';
 import { env } from "cloudflare:workers";
 import { renderSafeMarkdown } from '../../utils/markdown';
@@ -8,7 +9,7 @@ import { ui, defaultLang } from '../../i18n/ui';
 
 const { id } = Astro.params;
 
-let newsItem = null;
+let newsItem: NewsDetail | null = null;
 let htmlContent = '';
 
 const lang = getLangFromRequest(Astro);
@@ -17,7 +18,7 @@ const t = ui[lang as keyof typeof ui] || ui[defaultLang];
 try {
   const db = env.DB;
   if (db && id) {
-    newsItem = await db.prepare('SELECT * FROM news WHERE id = ?').bind(id).first();
+    newsItem = await db.prepare('SELECT * FROM news WHERE id = ?').bind(id).first<NewsDetail>();
     if (newsItem && newsItem.content) {
       htmlContent = await renderSafeMarkdown(newsItem.content);
     }
@@ -30,7 +31,8 @@ if (!newsItem) {
   return Astro.redirect('/404');
 }
 
-const date = new Date(newsItem.created_at);
+const date = new Date(newsItem.created_at ?? 0);
+const sourceDate = newsItem.source_published_at ? new Date(newsItem.source_published_at) : null;
 const timeStr = `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
 
 ---
@@ -57,7 +59,7 @@ const timeStr = `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`
         <!-- Title and Meta -->
         <div class="mb-10 text-center max-w-2xl mx-auto">
           <h1 class="text-3xl md:text-5xl font-black text-gray-900 dark:text-slate-100 tracking-tight leading-tight mb-6">{newsItem.title}</h1>
-          <div class="flex items-center justify-center space-x-4 text-sm font-medium text-gray-500 dark:text-slate-400">
+          <div class="flex flex-wrap items-center justify-center gap-3 text-sm font-medium text-gray-500 dark:text-slate-400">
             <span class="flex items-center bg-gray-50 dark:bg-slate-800 px-3 py-1.5 rounded-full">
               <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
               {newsItem.author}
@@ -67,6 +69,12 @@ const timeStr = `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`
               {t['blog.published_at']}：{timeStr}
             </span>
           </div>
+          {newsItem.source_name && newsItem.source_url && (
+            <p class="mt-4 text-sm text-gray-500 dark:text-slate-400">
+              <a class="underline underline-offset-4" href={newsItem.source_url} rel="external">{newsItem.source_name}</a>
+              {sourceDate && <time class="ml-2" datetime={newsItem.source_published_at ?? undefined}>{sourceDate.toLocaleDateString(lang, { timeZone: 'UTC' })}</time>}
+            </p>
+          )}
         </div>
 
         <div class="flex justify-end mb-8 border-b border-gray-100 dark:border-slate-800 pb-4">

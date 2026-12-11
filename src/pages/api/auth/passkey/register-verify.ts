@@ -1,45 +1,39 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 import {
   parseClientDataJSON,
   parseAndVerifyAttestation,
   consumeWebAuthnChallenge
 } from '../../../../utils/webauthn';
-import { timingSafeEqualStr } from '../../../../utils/password';
 
 export const POST: APIRoute = async ({ request, cookies, locals }) => {
-  const db = (env as any).DB;
+  const db = env.DB;
   const user = locals.user;
   if (!user) {
     return new Response(JSON.stringify({ error: "请先登录" }), { status: 401 });
   }
 
   try {
-    const data = await request.json();
-    const { id, response, name } = data;
+    const data = jsonObject(await request.json());
+    const { id, name } = data;
+    const { clientDataJSON, attestationObject, transports: reportedTransports } = jsonObject(data.response);
 
-    if (!id || typeof id !== 'string' || !response || !response.clientDataJSON || !response.attestationObject) {
+    if (typeof id !== 'string' || !id || typeof clientDataJSON !== 'string' || !clientDataJSON ||
+        typeof attestationObject !== 'string' || !attestationObject) {
       return new Response(JSON.stringify({ error: "无效的通行密钥凭据数据" }), { status: 400 });
     }
 
-    const sessionKv = (env as any).SESSION;
     if (!db) {
       return new Response(JSON.stringify({ error: "数据库不可用" }), { status: 500 });
     }
 
-    // 1. Verify challenge strictly from server-side KV or D1 (never trust client challenge cookies)
-    cookies.delete('passkey_reg_ch', { path: '/' });
-    const expectedChallenge = await consumeWebAuthnChallenge(sessionKv, db, `passkey_reg_${user.id}`);
-    if (!expectedChallenge) {
+    const registrationId = cookies.get('passkey_reg_ch')?.value;
+    if (!registrationId) {
       return new Response(JSON.stringify({ error: "通行密钥注册挑战码已失效，请重试" }), { status: 400 });
     }
 
-    const clientData = parseClientDataJSON(response.clientDataJSON);
-
-    if (!timingSafeEqualStr(clientData.challenge || '', expectedChallenge)) {
-      return new Response(JSON.stringify({ error: "通行密钥挑战码验证失败，请重试" }), { status: 400 });
-    }
-
+    const clientData = parseClientDataJSON(clientDataJSON);
     if (clientData.type !== 'webauthn.create') {
       return new Response(JSON.stringify({ error: "凭据操作类型不匹配" }), { status: 400 });
     }
@@ -50,11 +44,16 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       return new Response(JSON.stringify({ error: "来源域名校验失败" }), { status: 403 });
     }
 
+    if (!await consumeWebAuthnChallenge(db, `passkey_reg_v2_${user.id}_${registrationId}`, clientData.challenge)) {
+      return new Response(JSON.stringify({ error: "通行密钥挑战码不存在、已使用或不匹配，请重试" }), { status: 400 });
+    }
+    cookies.delete('passkey_reg_ch', { path: '/' });
+
     // 2. Parse & cryptographically validate attestationObject (rpIdHash, flags, credentialId, COSE key)
     let publicKeySpki = '';
     let initialCounter = 0;
     try {
-      const attResult = await parseAndVerifyAttestation(response.attestationObject, url.hostname, id);
+      const attResult = await parseAndVerifyAttestation(attestationObject, url.hostname, id);
       publicKeySpki = attResult.publicKeySpki;
       initialCounter = attResult.signCount;
     } catch (attErr: any) {
@@ -70,7 +69,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
     const rawName = typeof name === 'string' ? name.trim() : '';
     const keyName = rawName ? rawName.slice(0, 64) : "Passkey (" + new Date().toLocaleDateString() + ")";
-    const transports = Array.isArray(response.transports) ? response.transports.slice(0, 8) : ['internal'];
+    const transports = Array.isArray(reportedTransports) ? reportedTransports.slice(0, 8) : ['internal'];
 
     await db.prepare(`
       INSERT INTO user_passkeys (id, user_id, name, public_key, counter, transports, created_at)

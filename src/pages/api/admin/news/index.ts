@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 export const GET: APIRoute = async ({ locals }) => {
@@ -20,7 +21,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return new Response(JSON.stringify({ error: "Forbidden: Admin access required" }), { status: 403 });
   }
   try {
-    const data = await request.json();
+    const data = jsonObject(await request.json());
     const { title, author, thumbnail_url, cover_url, content } = data;
 
     if (!title || !content) {
@@ -29,8 +30,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     const db = env.DB;
     const { success } = await db.prepare(`
-      INSERT INTO news (title, author, thumbnail_url, cover_url, content)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO news (title, author, thumbnail_url, cover_url, content, content_kind)
+      VALUES (?, ?, ?, ?, ?, 'editorial')
     `).bind(
       title,
       author || 'Andrew Wang',

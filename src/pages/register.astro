@@ -1,4 +1,5 @@
 ---
+import { PASSWORD_LENGTH_PATTERN } from '../utils/password';
 import Layout from '../layouts/Layout.astro';
 import { getLangFromRequest } from '../utils/lang';
 import { ui, defaultLang } from '../i18n/ui';
@@ -100,7 +101,7 @@ const googleLang = googleLangMap[lang] || 'zh-CN';
 
       <div>
         <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t['auth.password']} *</label>
-        <input type="password" name="password" id="reg-password" aria-label="Password" required placeholder={t['auth.pwd_tip']} class="w-full px-4 py-2 border border-gray-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100" />
+        <input type="password" name="password" id="reg-password" aria-label="Password" required pattern={PASSWORD_LENGTH_PATTERN} title={t['auth.pwd_tip']} placeholder={t['auth.pwd_tip']} class="w-full px-4 py-2 border border-gray-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100" />
         <div class="mt-2">
           <div class="flex gap-1 h-1.5">
             <div id="str-bar-1" class="flex-1 rounded-full bg-gray-200 transition-colors duration-300"></div>
@@ -294,6 +295,7 @@ const googleLang = googleLangMap[lang] || 'zh-CN';
     const sendCodeBtn = document.getElementById('sendCodeBtn');
     let cooldown = 0;
     let turnstileToken = '';
+    let pendingEmailRequest;
 
     window.onTurnstileSuccess = function(token) {
       turnstileToken = token;
@@ -322,6 +324,9 @@ const googleLang = googleLangMap[lang] || 'zh-CN';
       }
       
       const email = emailPrefix + '@' + emailDomain;
+      if (pendingEmailRequest?.email !== email) {
+        pendingEmailRequest = { email, id: crypto.randomUUID() };
+      }
       
       sendCodeBtn.disabled = true;
       sendCodeBtn.innerText = i18n.sending;
@@ -330,11 +335,12 @@ const googleLang = googleLangMap[lang] || 'zh-CN';
         const res = await fetch('/api/auth/send-code', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, turnstileResponse: turnstileToken })
+          body: JSON.stringify({ email, turnstileResponse: turnstileToken, requestId: pendingEmailRequest.id })
         });
         const data = await res.json();
         
         if (res.ok) {
+          pendingEmailRequest = undefined;
           cooldown = 60;
           const timer = setInterval(() => {
             cooldown--;
@@ -355,10 +361,11 @@ const googleLang = googleLangMap[lang] || 'zh-CN';
             document.getElementById('turnstile-hint').classList.remove('hidden');
           }
         } else {
+          if (!data.retryable && !data.error?.includes('人机验证')) pendingEmailRequest = undefined;
           showError(data.error);
           sendCodeBtn.disabled = false;
           sendCodeBtn.innerText = i18n.get_code;
-          if (data.error?.includes('人机验证')) {
+          if (typeof turnstile !== 'undefined') {
             turnstile.reset();
             onTurnstileExpired();
           }
@@ -367,6 +374,10 @@ const googleLang = googleLangMap[lang] || 'zh-CN';
         showError(i18n.network_error);
         sendCodeBtn.disabled = false;
         sendCodeBtn.innerText = i18n.get_code;
+        if (typeof turnstile !== 'undefined') {
+          turnstile.reset();
+          onTurnstileExpired();
+        }
       }
     });
 

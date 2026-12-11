@@ -25,7 +25,7 @@ export const POST: APIRoute = async ({ cookies, locals, request }) => {
 
   try {
     // 递增 token_version 以彻底使全网/全设备当前有效会话在下一次请求时全部失效
-    await db.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = ?')
+    await db.prepare('UPDATE users SET token_version = COALESCE(token_version, 1) + 1 WHERE id = ?')
       .bind(user.id)
       .run();
 

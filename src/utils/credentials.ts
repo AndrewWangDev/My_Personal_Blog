@@ -49,25 +49,31 @@ export async function getUserCredentialSummary(db: any, userId: string): Promise
   };
 }
 
-/**
- * Checks if a third-party account is already bound to ANOTHER user.
- * Returns true if conflict exists.
- */
-export async function isOAuthBoundToAnotherUser(
-  db: any,
-  provider: string,
-  providerUserId: string,
-  currentUserId?: string
-): Promise<{ conflict: boolean; ownerUserId?: string }> {
-  const existing = await db.prepare(
-    'SELECT user_id FROM user_oauth_accounts WHERE provider = ? AND provider_user_id = ?'
-  ).bind(provider, String(providerUserId)).first();
+export async function removeCredential(
+  db: D1Database,
+  userId: string,
+  credential: 'passkey' | 'oauth',
+  id: string,
+): Promise<'removed' | 'missing' | 'last'> {
+  const table = credential === 'passkey' ? 'user_passkeys' : 'user_oauth_accounts';
+  const column = credential === 'passkey' ? 'id' : 'provider';
+  const target = `user_id = ?1 AND ${column} = ?2`;
 
-  if (existing) {
-    if (!currentUserId || existing.user_id !== currentUserId) {
-      return { conflict: true, ownerUserId: existing.user_id };
-    }
-  }
+  const [removed, remaining] = await db.batch([
+    db.prepare(`
+      DELETE FROM ${table} WHERE ${target}
+        AND EXISTS (
+          SELECT 1 FROM users u WHERE u.id = ?1 AND (
+            u.password_hash <> '' OR
+            (SELECT COUNT(*) FROM user_passkeys WHERE user_id = u.id) +
+            (SELECT COUNT(*) FROM user_oauth_accounts WHERE user_id = u.id) > 1
+          )
+        )
+      RETURNING user_id
+    `).bind(userId, id),
+    db.prepare(`SELECT 1 FROM ${table} WHERE ${target}`).bind(userId, id),
+  ]);
 
-  return { conflict: false };
+  if (removed.results.length) return 'removed';
+  return remaining.results.length ? 'last' : 'missing';
 }

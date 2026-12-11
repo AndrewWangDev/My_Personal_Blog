@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from "cloudflare:workers";
+import { getSessionSecret, verifySignedSession } from "../../../utils/session";
 
 export const POST: APIRoute = async ({ cookies, request }) => {
   const origin = request.headers.get('origin');
@@ -13,18 +14,26 @@ export const POST: APIRoute = async ({ cookies, request }) => {
     return new Response(JSON.stringify({ error: 'Forbidden cross-site logout' }), { status: 403 });
   }
 
-  // 1. 若当前会话存在且绑定了 KV，将 Session 哈希加入服务端黑名单（TTL 7 天对齐 Cookie 最大有效期）
   const currentSession = cookies.get('user_session')?.value;
   if (currentSession) {
-    const sessionKv = (env as any).SESSION;
-    if (sessionKv) {
-      try {
-        const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(currentSession));
-        const hashHex = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
-        await sessionKv.put(`revoked_session:${hashHex}`, '1', { expirationTtl: 60 * 60 * 24 * 7 });
-      } catch (e) {
-        console.error('Failed to blacklist session in KV:', e);
+    try {
+      const session = await verifySignedSession(currentSession, getSessionSecret(env));
+      if (session) {
+        const db = env.DB;
+        if (!db) throw new Error('Session database unavailable');
+        await db.batch([
+          db.prepare(`
+            DELETE FROM session_revocations WHERE session_id IN (
+              SELECT session_id FROM session_revocations WHERE expires_at <= ? ORDER BY expires_at LIMIT 100
+            )
+          `).bind(Date.now()),
+          db.prepare('INSERT INTO session_revocations (session_id, expires_at) VALUES (?, ?) ON CONFLICT(session_id) DO NOTHING')
+            .bind(session.sessionId, session.expiresAt)
+        ]);
       }
+    } catch {
+      console.error('Unable to revoke the current session');
+      return Response.json({ error: 'Session revocation unavailable. Please try again.' }, { status: 503 });
     }
   }
 

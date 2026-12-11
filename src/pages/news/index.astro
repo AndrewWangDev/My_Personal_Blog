@@ -1,5 +1,6 @@
 ---
 import Layout from '../../layouts/Layout.astro';
+import type { NewsSummary } from '../../types/content';
 import { env } from "cloudflare:workers";
 import { getLangFromRequest } from '../../utils/lang';
 import { ui, defaultLang } from '../../i18n/ui';
@@ -7,11 +8,11 @@ import { ui, defaultLang } from '../../i18n/ui';
 const lang = getLangFromRequest(Astro);
 const t = ui[lang as keyof typeof ui] || ui[defaultLang];
 
-let newsList = [];
+let newsList: NewsSummary[] = [];
 try {
   const db = env.DB;
   if(db) {
-    const { results } = await db.prepare('SELECT id, title, author, thumbnail_url, content, created_at FROM news ORDER BY created_at DESC').all();
+    const { results } = await db.prepare('SELECT id, title, author, thumbnail_url, content, created_at, source_name FROM news ORDER BY created_at DESC').all<NewsSummary>();
     newsList = results;
   }
 } catch (e) {
@@ -40,7 +41,7 @@ try {
     ) : (
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
         {newsList.map(item => {
-          const date = new Date(item.created_at);
+          const date = new Date(item.created_at ?? 0);
           const timeStr = `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
           const summary = item.content ? item.content.replace(/[#*_\[\]()]/g, '').substring(0, 80) + '...' : t['home.read_more'] + '...';
           
@@ -58,8 +59,9 @@ try {
               <div class="p-6 flex-1 flex flex-col">
                 <div class="flex items-center text-xs text-gray-500 dark:text-slate-400 mb-3 space-x-3">
                   <span class="flex items-center"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>{timeStr}</span>
-                  <span class="flex items-center"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>{item.author || 'Andrew'}</span>
+                  <span class="flex items-center"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>{item.author}</span>
                 </div>
+                {item.source_name && <p class="mb-2 text-xs text-gray-500 dark:text-slate-400">{item.source_name}</p>}
                 <h3 class="text-xl font-bold text-gray-900 dark:text-slate-100 mb-3 line-clamp-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{item.title}</h3>
                 <p class="text-sm text-gray-500 dark:text-slate-400 line-clamp-3 mb-4 flex-1 leading-relaxed">{summary}</p>
                 <div class="text-blue-600 dark:text-blue-400 text-sm font-semibold flex items-center group-hover:translate-x-1 transition-transform">

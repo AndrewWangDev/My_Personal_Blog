@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 export const PUT: APIRoute = async ({ params, request, locals }) => {
@@ -9,7 +10,7 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
   if (!id) return new Response(JSON.stringify({ error: "Missing ID" }), { status: 400 });
 
   try {
-    const data = await request.json();
+    const data = jsonObject(await request.json());
     const { title, author, thumbnail_url, cover_url, content } = data;
 
     if (!title || !content) {
@@ -19,7 +20,8 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
     const db = env.DB;
     const { success } = await db.prepare(`
       UPDATE news
-      SET title = ?, author = ?, thumbnail_url = ?, cover_url = ?, content = ?
+      SET title = ?, author = CASE WHEN content_kind IN ('ai_digest', 'feed_digest') THEN author ELSE ? END,
+          thumbnail_url = ?, cover_url = ?, content = ?
       WHERE id = ?
     `).bind(
       title,

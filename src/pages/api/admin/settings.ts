@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { jsonObject } from '../../../utils/json-object';
 import { env as cfEnv } from "cloudflare:workers";
 
 export const GET: APIRoute = async (context) => {
@@ -53,9 +54,9 @@ export const POST: APIRoute = async (context) => {
   }
 
   try {
-    const body = await request.json();
+    const body = jsonObject(await request.json());
     const { settings } = body;
-    if (!settings) return new Response(JSON.stringify({ error: 'Missing settings data' }), { status: 400 });
+    if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) return new Response(JSON.stringify({ error: 'Missing settings data' }), { status: 400 });
 
     const db = (cfEnv as any).DB;
     if (!db) return new Response(JSON.stringify({ error: "数据库绑定未找到" }), { status: 500 });
@@ -63,7 +64,7 @@ export const POST: APIRoute = async (context) => {
     // 确保表存在
     await db.prepare("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)").run();
 
-    const statements = Object.entries(settings).map(([key, value]) => {
+    const statements = Object.entries(jsonObject(settings)).map(([key, value]) => {
       return db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").bind(key, String(value));
     });
 

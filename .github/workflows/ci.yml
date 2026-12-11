@@ -35,6 +35,14 @@ jobs:
       - name: Build & Astro Edge Verification
         run: npm run build
 
+      - name: Account and D1 Regression Tests
+        run: npm run test:ci
+
       - name: Dependency Security Audit
         run: npm audit --audit-level=high
-        continue-on-error: true
+
+      - name: Generate Types from Mock Worker Bindings
+        run: npm run generate-types
+
+      - name: Astro Static Type Check
+        run: npm run check

@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 const ALLOWED_TARGET_TYPES = new Set([
@@ -61,9 +62,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const userId = locals.user.id;
 
   try {
-    const { targetType, targetId } = await request.json();
+    const { targetType, targetId } = jsonObject(await request.json());
 
-    if (!targetType || !targetId || !ALLOWED_TARGET_TYPES.has(targetType)) {
+    if (typeof targetType !== 'string' || !targetId || !ALLOWED_TARGET_TYPES.has(targetType)) {
       return new Response(JSON.stringify({ error: "无效的互动类型或参数不完整" }), { status: 400 });
     }
 

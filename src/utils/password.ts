@@ -1,6 +1,18 @@
 // src/utils/password.ts
 // Secure password hashing with PBKDF2-HMAC-SHA256 and backward-compatible SHA-256 migration
 
+export const MIN_PASSWORD_LENGTH = 15;
+export const MAX_PASSWORD_LENGTH = 128;
+export const PASSWORD_LENGTH_PATTERN = `[\\s\\S]{${MIN_PASSWORD_LENGTH},${MAX_PASSWORD_LENGTH}}`;
+export const PASSWORD_LENGTH_ERROR = `新密码长度须为 ${MIN_PASSWORD_LENGTH}–${MAX_PASSWORD_LENGTH} 个字符`;
+
+export function isValidNewPassword(value: unknown): value is string {
+  // The fast check bounds allocation before counting Unicode code points.
+  if (typeof value !== 'string' || value.length > MAX_PASSWORD_LENGTH * 2) return false;
+  const length = Array.from(value).length;
+  return length >= MIN_PASSWORD_LENGTH && length <= MAX_PASSWORD_LENGTH;
+}
+
 export async function hashPassword(password: string): Promise<string> {
   const salt = new Uint8Array(16);
   crypto.getRandomValues(salt);
@@ -46,7 +58,7 @@ export function timingSafeEqualStr(a: string, b: string): boolean {
 }
 
 export async function verifyPassword(password: string, storedHash: string): Promise<{ isValid: boolean; needsRehash: boolean }> {
-  if (!storedHash) return { isValid: false, needsRehash: false };
+  if (typeof password !== 'string' || !storedHash) return { isValid: false, needsRehash: false };
 
   // 1. Check for PBKDF2 format: pbkdf2:<iterations>:<salt>:<hash>
   if (storedHash.startsWith('pbkdf2:')) {

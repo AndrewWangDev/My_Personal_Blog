@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 export const PUT: APIRoute = async ({ request, locals }) => {
@@ -7,7 +8,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
   }
 
   try {
-    const data = await request.json();
+    const data = jsonObject(await request.json());
     const { age, bio } = data;
 
     // 基础验证

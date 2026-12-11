@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
 // 获取资源列表
@@ -22,7 +23,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return new Response(JSON.stringify({ error: "Forbidden: Admin access required" }), { status: 403 });
   }
   try {
-    const data = await request.json();
+    const data = jsonObject(await request.json());
     const { name, author, logo_url, cover_image_url, summary, details, tags, github_url, download_url } = data;
 
     if (!name || !summary) {

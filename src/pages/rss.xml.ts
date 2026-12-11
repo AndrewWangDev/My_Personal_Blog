@@ -10,22 +10,29 @@ export const GET: APIRoute = async () => {
 
     if (db) {
       // Query blogs
-      const blogsRes = await db.prepare('SELECT id, title, summary, content, created_at FROM blog_posts ORDER BY created_at DESC LIMIT 20').all();
+      const blogsRes = await db.prepare('SELECT id, title, author, summary, content, created_at FROM blog_posts ORDER BY created_at DESC LIMIT 20').all();
       const blogs = (blogsRes.results || []).map((b: any) => ({
         title: b.title,
         link: `${baseUrl}/blog/${b.id}`,
         description: b.summary || (b.content ? b.content.substring(0, 150) + '...' : ''),
         pubDate: new Date(b.created_at).toUTCString(),
+        author: b.author,
+        category: 'Blog',
         guid: `blog-${b.id}`
       }));
 
       // Query news
-      const newsRes = await db.prepare('SELECT id, title, content, created_at FROM news ORDER BY created_at DESC LIMIT 20').all();
+      const newsRes = await db.prepare('SELECT id, title, author, content, created_at, content_kind, source_name, source_url, source_published_at FROM news ORDER BY created_at DESC LIMIT 20').all();
       const newsList = (newsRes.results || []).map((n: any) => ({
         title: n.title,
         link: `${baseUrl}/news/${n.id}`,
         description: n.content ? n.content.substring(0, 150) + '...' : '',
         pubDate: new Date(n.created_at).toUTCString(),
+        author: n.author,
+        category: n.content_kind === 'ai_digest' || n.content_kind === 'feed_digest' ? n.author : 'News',
+        sourceName: n.source_name,
+        sourceUrl: n.source_url,
+        sourceDate: n.source_published_at,
         guid: `news-${n.id}`
       }));
 
@@ -49,7 +56,7 @@ export const GET: APIRoute = async () => {
     const safeBaseUrl = escapeXml(baseUrl);
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">
   <channel>
     <title>Andrew Wang Dev</title>
     <link>${safeBaseUrl}</link>
@@ -62,6 +69,10 @@ export const GET: APIRoute = async () => {
       <guid isPermaLink="false">${escapeXml(item.guid)}</guid>
       <description><![CDATA[${escapeCdata(item.description)}]]></description>
       <pubDate>${escapeXml(item.pubDate)}</pubDate>
+      ${item.author ? `<dc:creator>${escapeXml(item.author)}</dc:creator>` : ''}
+      <category>${escapeXml(item.category)}</category>
+      ${item.sourceUrl && item.sourceName ? `<atom:link rel="via" href="${escapeXml(item.sourceUrl)}" title="${escapeXml(item.sourceName)}" />` : ''}
+      ${item.sourceDate ? `<dcterms:issued>${escapeXml(item.sourceDate)}</dcterms:issued>` : ''}
     </item>`).join('')}
   </channel>
 </rss>`;
