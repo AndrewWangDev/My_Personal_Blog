@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { test } from 'node:test';
 import { addSavedItems, oauthClientId, startBlogWorker } from './helpers/blog-worker.mjs';
 
@@ -74,6 +75,33 @@ function verifyTogether() {
 }
 
 try {
+  await test('concurrent imports preserve the source and digest byline in D1, pages and RSS', async () => {
+    const source = 'https://example.invalid/story';
+    const date = '2026-01-02T00:00:00.000Z';
+    const json = {
+      title: 'Synthetic article', content: 'Local summary', content_kind: 'ai_digest',
+      author: 'Ignored author', source_url: source, source_name: 'Fixture News', source_published_at: date,
+    };
+    const publish = () => request('/api/internal/news', { method: 'POST', json, news: true });
+    const replies = await Promise.all([publish(), publish()]);
+    assert.deepEqual(replies.map(r => r.status).sort(), [200, 201]);
+    const created = await replies.find(r => r.status === 201).json();
+    const duplicate = await replies.find(r => r.status === 200).json();
+    assert.equal(duplicate.skipped, true);
+    assert.equal(duplicate.id, created.id);
+    const author = 'AI-Generated News Digest';
+    assert.deepEqual((await statement(`SELECT author,source_name,source_published_at,content_kind
+      FROM news WHERE source_url=?`, source).all()).results, [{
+      author, source_name: json.source_name, source_published_at: date, content_kind: 'ai_digest',
+    }]);
+    for (const path of ['/news/' + created.id, '/rss.xml']) {
+      const response = await request(path);
+      assert.equal(response.status, 200, path);
+      const text = await response.text();
+      for (const field of [source, json.source_name, date, author]) assert.ok(text.includes(field), path + ': ' + field);
+    }
+  });
+
   await test('post and resource bookmark pages retain ordering, ownership and legacy IDs', async () => {
     const cookie = await account('bookmarks-owner');
     const other = await account('bookmarks-other');
@@ -286,6 +314,195 @@ try {
     `, userId).all()).results, [
       { provider: 'github', provider_user_id: '902' }, { provider: 'google', provider_user_id: '901' },
     ]);
+  });
+
+  await test('zero in any email quota pauses new and uncertain deliveries without consuming capacity', async t => {
+    let sent = 0;
+    const isolated = await startBlogWorker(async req => {
+      const host = new URL(req.url).hostname;
+      if (host === 'challenges.cloudflare.com') return Response.json({ success: true });
+      if (host !== 'api.resend.com') return new Response(null, { status: 503 });
+      sent++;
+      return Response.json({ id: 'simulated-acceptance' });
+    });
+    t.after(() => isolated.close());
+    const { db, account, request, statement } = isolated;
+    const admin = await account('quota-admin');
+    await db.prepare("UPDATE users SET role='admin' WHERE id='quota-admin'").run();
+    const settings = '/api/admin/settings';
+    const save = (values, cookie = admin) => request(settings, { method: 'POST', cookie, json: { settings: values } });
+    const read = async () => (await (await request(settings, { cookie: admin })).json()).settings;
+    const defaults = {
+      email_monthly_limit: '800', email_daily_limit: '30', email_hourly_limit: '10',
+      email_user_daily_limit: '3', email_domain_daily_limit: '20',
+    };
+    const initial = await read();
+    for (const [key, value] of Object.entries(defaults)) assert.equal(initial[key], value);
+    assert.equal((await save({ email_hourly_limit: 0 }, await account('quota-user'))).status, 403);
+    for (const invalid of [-1, '2.5', '', '5x', null, true, '9007199254740992']) {
+      assert.equal((await save({ email_hourly_limit: 1, email_daily_limit: invalid })).status, 400);
+    }
+    assert.deepEqual(await read(), initial);
+
+    const email = 'pause-fixture@outlook.com';
+    const retry = crypto.randomUUID();
+    const send = requestId => request('/api/auth/send-code', {
+      method: 'POST', json: { email, requestId, turnstileResponse: 'simulated' },
+    });
+    await statement(`INSERT INTO email_logs(email,domain,request_id,request_lang,delivery_status)
+      VALUES (?, 'outlook.com', ?, 'en', 'uncertain')`, email, retry).run();
+    for (const [key, value] of Object.entries(defaults)) {
+      assert.equal((await save({ [key]: '0' })).status, 200);
+      assert.equal((await read())[key], '0');
+      assert.equal((await send(crypto.randomUUID())).status, 429);
+      assert.equal((await send(retry)).status, 429);
+      assert.equal(sent, 0);
+      assert.equal((await save({ [key]: value })).status, 200);
+    }
+    assert.equal(await statement('SELECT COUNT(*) AS n FROM email_logs WHERE email=?', email).first('n'), 1);
+    assert.equal((await send(retry)).status, 200);
+    assert.equal((await save({ email_hourly_limit: 0 })).status, 200);
+    assert.equal((await send(retry)).status, 200);
+    assert.equal(sent, 1);
+    assert.equal((await save({ email_hourly_limit: 10 })).status, 200);
+    assert.equal((await send(crypto.randomUUID())).status, 200);
+    assert.equal(sent, 2);
+  });
+
+  await test('account removal explains both 30-day periods in every supported language', async () => {
+    const session = await account('notice-owner');
+    for (const lang of ['en', 'zh', 'zh-tw', 'ja', 'de']) {
+      const res = await request('/account', { cookie: session + '; lang=' + lang });
+      assert.equal(res.status, 200);
+      const modal = (await res.text()).split('id="delete-modal"')[1]?.split('</ul>')[0];
+      assert.equal(modal?.match(/30\s*(?:days|天|日|Tage)/g)?.length, 2, lang);
+    }
+  });
+
+  await test('scheduled cleanup protects complaint text and notes until the deletion deadline', async () => {
+    const cookie = await account('hold-owner');
+    const admin = await account('hold-admin');
+    await db.prepare("UPDATE users SET role='admin' WHERE id='hold-admin'").run();
+    const id = await db.prepare(`INSERT INTO complaints (user_id,target_type,target_id,reason,details,result)
+      VALUES ('hold-owner','blog','review','r1','Body','Notes') RETURNING id`).first('id');
+    const read = () => statement('SELECT user_id,details,result FROM complaints WHERE id=?', id).first();
+    const cleanup = () => fixture.worker.scheduled({ cron: '*/15 * * * *' });
+    assert.equal((await request('/api/account/delete', {
+      method: 'DELETE', cookie, json: { confirmation: 'DELETE' },
+    })).status, 200);
+    const remaining = await statement(`SELECT unixepoch(retention_until) - unixepoch('now') AS seconds
+      FROM complaints WHERE id=?`, id).first('seconds');
+    assert.ok(remaining <= 30 * 86400 && remaining >= 30 * 86400 - 10);
+    const path = '/api/admin/complaints';
+    assert.equal((await request(path + '?id=' + id, { method: 'DELETE', cookie: admin })).status, 409);
+    assert.equal((await request(path, {
+      method: 'PUT', cookie: admin, json: { id, status: 'resolved', result: 'changed' },
+    })).status, 409);
+    await statement("UPDATE complaints SET retention_until=datetime('now','+1 minute') WHERE id=?", id).run();
+    await cleanup();
+    assert.deepEqual(await read(), { user_id: null, details: 'Body', result: 'Notes' });
+    await statement("UPDATE complaints SET retention_until=datetime('now') WHERE id=?", id).run();
+    const expired = (await (await request(path, { cookie: admin })).json()).complaints.find(c => c.id === id);
+    assert.equal(expired.details, '');
+    assert.equal(expired.result, null);
+    await cleanup();
+    assert.deepEqual(await read(), { user_id: null, details: '', result: null });
+  });
+
+  await test('password boundaries, concurrent changes and old session invalidation', async () => {
+    const cookie = await account('password-owner');
+    const update = (session, newPassword, oldPassword) => request('/api/account/password', {
+      method: 'PUT', cookie: session, json: { newPassword, oldPassword },
+    });
+    const initial = 'a'.repeat(15);
+    assert.equal((await update(cookie, 'a'.repeat(14))).status, 400);
+    assert.equal((await update(cookie, '🔑'.repeat(129))).status, 400);
+    const first = await update(cookie, initial);
+    assert.equal(first.status, 200);
+    const fresh = cookieFrom(first, 'user_session');
+    assert.ok(fresh);
+    assert.equal((await request('/api/account/passkeys', { cookie })).status, 401);
+    assert.equal((await update(fresh, initial, 'wrong')).status, 400);
+    const results = await Promise.all(['🔑', 'b'].map(c => update(fresh, c.repeat(128), initial)));
+    const winner = results.find(r => r.status === 200);
+    assert.ok(winner);
+    assert.equal(results.filter(r => r.status === 200).length, 1);
+    assert.ok([400, 401, 409].includes(results.find(r => r !== winner).status));
+    assert.equal(await db.prepare("SELECT token_version FROM users WHERE id='password-owner'").first('token_version'), 3);
+    assert.equal((await request('/api/account/passkeys', { cookie: fresh })).status, 401);
+    assert.equal((await request('/api/account/passkeys', { cookie: cookieFrom(winner, 'user_session') })).status, 200);
+  });
+
+  await test('a signed passkey assertion can consume its challenge only once', async () => {
+    await account('challenge-owner');
+    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const spki = publicKey.export({ type: 'spki', format: 'der' }).toString('base64url');
+    await statement(`INSERT INTO user_passkeys (id,user_id,name,public_key)
+      VALUES ('test-key','challenge-owner','Local',?)`, spki).run();
+    const options = await request('/api/auth/passkey/auth-options', { method: 'POST' });
+    const cookie = cookieFrom(options, 'passkey_auth_session');
+    const { challenge } = (await options.json()).options;
+    const hash = data => createHash('sha256').update(data).digest();
+    const authData = Buffer.concat([hash('127.0.0.1'), Buffer.from([1, 0, 0, 0, 0])]);
+    const verify = challenge => {
+      const client = Buffer.from(JSON.stringify({ challenge, origin: 'http://127.0.0.1', type: 'webauthn.get' }));
+      const signature = sign('sha256', Buffer.concat([authData, hash(client)]), privateKey);
+      return request('/api/auth/passkey/auth-verify', {
+        method: 'POST', cookie, json: { id: 'test-key', response: {
+          clientDataJSON: client.toString('base64url'), authenticatorData: authData.toString('base64url'),
+          signature: signature.toString('base64url'),
+        } },
+      });
+    };
+    assert.equal((await verify('mismatch')).status, 400);
+    const results = await Promise.all([verify(challenge), verify(challenge)]);
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 400]);
+    assert.equal((await verify(challenge)).status, 400);
+    assert.equal(await statement('SELECT COUNT(*) AS n FROM webauthn_challenges WHERE challenge=?', challenge).first('n'), 0);
+  });
+
+  await test('mixed OAuth and passkey removals cannot delete both credentials', async () => {
+    const cookie = await account('mixed-owner');
+    await db.batch([
+      db.prepare("INSERT INTO user_passkeys (id,user_id,name,public_key) VALUES ('mixed-key','mixed-owner','Local','fixture')"),
+      db.prepare(`INSERT INTO user_oauth_accounts(user_id,provider,provider_user_id,provider_email)
+        VALUES ('mixed-owner','google','mixed','mixed@example.invalid')`),
+    ]);
+    const pair = await Promise.all([
+      request('/api/account/passkeys', { method: 'DELETE', cookie, json: { id: 'mixed-key' } }),
+      request('/api/account/oauth/unbind', { method: 'POST', cookie, json: { provider: 'google' } }),
+    ]);
+    assert.deepEqual(pair.map(r => r.status).sort(), [200, 400]);
+    assert.equal(await db.prepare(`SELECT (SELECT COUNT(*) FROM user_passkeys WHERE user_id='mixed-owner') +
+      (SELECT COUNT(*) FROM user_oauth_accounts WHERE user_id='mixed-owner') AS n`).first('n'), 1);
+  });
+
+  await test('in-flight OAuth binding stops after password change, revocation or deletion', { timeout: 15000 }, async () => {
+    for (const [i, action] of ['password', 'revoke-all-sessions', 'delete'].entries()) {
+      const id = 'pending-' + action;
+      const cookie = await account(id);
+      const entered = Promise.withResolvers();
+      const resume = Promise.withResolvers();
+      const provider = i === 1 ? 'github' : 'google';
+      identities.set(id, { id: 950 + i, email: id + '@example.invalid', beforeVerify: () => {
+        entered.resolve();
+        return resume.promise;
+      } });
+      const binding = oauth(provider, id, cookie);
+      try {
+        await entered.promise;
+        const changed = await request('/api/account/' + action, {
+          cookie, method: ['PUT', 'POST', 'DELETE'][i], json: { newPassword: 'x'.repeat(15), confirmation: 'DELETE' },
+        });
+        assert.equal(changed.status, 200);
+      } finally {
+        resume.resolve();
+      }
+      const response = await binding;
+      assert.equal(response.status, action === 'delete' ? 403 : 401);
+      assert.equal(cookieFrom(response, 'user_session'), undefined);
+      assert.equal(await statement('SELECT COUNT(*) AS n FROM user_oauth_accounts WHERE user_id=?', id).first('n'), 0);
+    }
   });
 } finally {
   await fixture.close();

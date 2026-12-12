@@ -59,6 +59,5 @@ git commit -m "fix(auth): enforce strict session token version verification in m
 
 ## Questions and Support
 
-* For general questions and architecture discussions, join [GitHub Discussions](https://github.com/AndrewWangDev/My_Personal_Blog/discussions).
 * For reproducible bugs or feature ideas, please open an issue using the appropriate [Issue Template](https://github.com/AndrewWangDev/My_Personal_Blog/issues/new/choose).
 * For private security reports, please refer to [SECURITY.md](SECURITY.md).

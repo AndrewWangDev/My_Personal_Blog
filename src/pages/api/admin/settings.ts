@@ -1,45 +1,34 @@
 import type { APIRoute } from "astro";
 import { jsonObject } from '../../../utils/json-object';
 import { env as cfEnv } from "cloudflare:workers";
+import { emailDefaults } from '../../../utils/email-delivery';
+
+const quotaDefaults: Record<string, string> = {
+  ...emailDefaults,
+  max_user_complaints_daily: '5',
+  max_total_complaints_daily: '100',
+};
 
 export const GET: APIRoute = async (context) => {
   const { locals } = context;
-  
-  // 1. 权限校验
   if (!locals.user || locals.user.role !== 'admin') {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
   }
 
   try {
-    // Astro v6 严禁访问 locals.runtime.env，必须通过 cloudflare:workers 引入
-    const db = (cfEnv as any).DB;
-    
+    const db = cfEnv.DB;
+
     if (!db) {
       console.error("D1 Binding 'DB' not found in cloudflare:workers env");
       return new Response(JSON.stringify({ error: "数据库绑定未找到，请检查 wrangler.json 配置" }), { status: 500 });
     }
 
-    // 3. 执行查询
-    // 注意：如果是新数据库，settings 表可能不存在，这里增加自动创建逻辑以增强鲁棒性
-    try {
-      const response = await db.prepare("SELECT key, value FROM settings WHERE key LIKE 'email_%' OR key LIKE 'max_%_complaints_daily'").all();
-      
-      const settings: Record<string, string> = {};
-      if (response && response.results) {
-        response.results.forEach((row: any) => {
-          settings[row.key] = row.value;
-        });
-      }
-      
-      return new Response(JSON.stringify({ success: true, settings }));
-    } catch (dbError: any) {
-      if (dbError.message?.includes("no such table: settings")) {
-        // 如果表不存在，返回空设置并引导初始化
-        return new Response(JSON.stringify({ success: true, settings: {}, message: "Settings table not initialized" }));
-      }
-      throw dbError;
+    const settings = { ...quotaDefaults };
+    const { results } = await db.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
+    for (const { key, value } of results) {
+      if (Object.hasOwn(settings, key)) settings[key] = value;
     }
-
+    return Response.json({ success: true, settings });
   } catch (error: any) {
     console.error("Admin Settings GET Error:", error);
     return new Response(JSON.stringify({ error: "获取系统设置失败" }), { status: 500 });
@@ -58,15 +47,21 @@ export const POST: APIRoute = async (context) => {
     const { settings } = body;
     if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) return new Response(JSON.stringify({ error: 'Missing settings data' }), { status: 400 });
 
-    const db = (cfEnv as any).DB;
+    const db = cfEnv.DB;
     if (!db) return new Response(JSON.stringify({ error: "数据库绑定未找到" }), { status: 500 });
 
-    // 确保表存在
-    await db.prepare("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)").run();
+    const entries = Object.entries(jsonObject(settings));
+    for (const [key, value] of entries) {
+      if (!Object.hasOwn(quotaDefaults, key) ||
+          (typeof value !== 'string' && typeof value !== 'number') ||
+          !/^[0-9]+$/.test(String(value)) || !Number.isSafeInteger(Number(value))) {
+        return Response.json({ error: '请输入有效的非负整数额度' }, { status: 400 });
+      }
+    }
 
-    const statements = Object.entries(jsonObject(settings)).map(([key, value]) => {
-      return db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").bind(key, String(value));
-    });
+    const statements = entries.map(([key, value]) =>
+      db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key, String(Number(value)))
+    );
 
     if (statements.length > 0) {
       await db.batch(statements);

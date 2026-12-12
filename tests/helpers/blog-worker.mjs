@@ -15,6 +15,7 @@ export async function startBlogWorker(outboundService = async () => new Response
   const chunks = (await readdir(root, { recursive: true })).map(name => resolve(root, name))
     .filter(file => file.endsWith('.mjs') && file !== main);
   const secret = randomUUID();
+  const newsSecret = randomUUID();
   const mf = new Miniflare(convertV4MiniflareOptions({
     name: workerName,
     modules: [main, ...chunks].map(path => ({ type: 'ESModule', path })),
@@ -25,6 +26,7 @@ export async function startBlogWorker(outboundService = async () => new Response
     kvNamespaces: { SESSION: 'isolated-blog-ci-kv' },
     bindings: {
       SESSION_SECRET: secret,
+      CRON_SECRET: newsSecret,
       RESEND_API_KEY: randomUUID(),
       TURNSTILE_SECRET_KEY: randomUUID(),
       PUBLIC_GOOGLE_CLIENT_ID: oauthClientId,
@@ -54,9 +56,10 @@ export async function startBlogWorker(outboundService = async () => new Response
         await statement('INSERT INTO users (id, email, username) VALUES (?, ?, ?)', id, email, 'Test account').run();
         return 'user_session=' + await createSignedSession(id, secret);
       },
-      async request(path, { cookie, method = 'GET', json, form } = {}) {
+      async request(path, { cookie, method = 'GET', json, form, news = false } = {}) {
         const headers = { Origin: origin, 'CF-Connecting-IP': '192.0.2.' + (++requests % 240 + 1) };
         if (cookie) headers.Cookie = cookie;
+        if (news) headers.Authorization = 'Bearer ' + newsSecret;
         let body;
         if (json) {
           headers['Content-Type'] = 'application/json';
