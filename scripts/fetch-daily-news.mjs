@@ -185,7 +185,6 @@ async function main() {
 
   if (!candidates.length) throw new Error('Source feed has no eligible news');
 
-  let failed = false;
   for (const { item } of candidates) {
     const cover = pickSafeCover();
     const { description, ...provenance } = item;
@@ -195,36 +194,32 @@ async function main() {
       thumbnail_url: cover,
       cover_url: cover
     };
+    let response;
     try {
-      const response = await fetch(SITE_URL.replace(/\/$/, '') + '/api/internal/news', {
+      response = await fetch(SITE_URL.replace(/\/$/, '') + '/api/internal/news', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + CRON_SECRET },
         body: JSON.stringify(payload),
         redirect: 'error',
         signal: AbortSignal.timeout(15000)
       });
-      const result = await response.json().catch(() => null);
-      if (response.status === 201 && result?.success === true && result.id != null) {
-        console.log('Published news ID ' + result.id);
-        return;
-      }
-      if (response.status === 200 && result?.success === true && result.skipped === true && result.id != null) {
-        console.log('Skipped existing news ID ' + result.id);
-        continue;
-      }
-      failed = true;
-      console.error('Publication failed (HTTP ' + response.status + ')');
     } catch {
-      failed = true;
-      console.error('Publication request failed');
+      // The server may have committed the article before the response was lost.
+      throw new Error('Publication request failed. Check this source before retrying: ' + item.source_url);
     }
+    const result = await response.json().catch(() => null);
+    const confirmed = result?.success === true && Number.isSafeInteger(result.id) && result.id > 0;
+    if (response.status === 201 && confirmed && result.skipped !== true) {
+      console.log('Published news ID ' + result.id);
+      return;
+    }
+    if (response.status === 200 && confirmed && result.skipped === true) {
+      console.log('Skipped existing news ID ' + result.id);
+      continue;
+    }
+    throw new Error('Publication failed (HTTP ' + response.status + '). Check source: ' + item.source_url);
   }
-  if (failed) {
-    process.exitCode = 1;
-    console.error('No news published. At least one publication attempt failed.');
-  } else {
-    console.log('No news published. All eligible candidates already exist.');
-  }
+  console.log('No news published. All eligible candidates already exist.');
 }
 
 main().catch(error => {
