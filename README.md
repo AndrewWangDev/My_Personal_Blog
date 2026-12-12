@@ -1,203 +1,80 @@
-# Andrew Wang Dev | Personal Blog & Edge Portfolio
+# Andrew Wang Dev
 
-[![Astro](https://img.shields.io/badge/Astro-7.0+-BC52EE?style=flat-square&logo=astro&logoColor=white)](https://astro.build)
-[![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4+-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
+A personal site for publishing engineering articles, showcasing projects, and sharing developer tools. [Astro](https://astro.build/) renders the site on Cloudflare Workers, with content and reader accounts stored in D1.
 
-> 🚀 **Live Site**: [https://andrewwangdev.com](https://andrewwangdev.com)  
-> 📦 **Repository**: [https://github.com/AndrewWangDev/My_Personal_Blog](https://github.com/AndrewWangDev/My_Personal_Blog)
+**[Visit the site](https://andrewwangdev.com/)** · [Browse resources](https://andrewwangdev.com/resources/) · [Subscribe via RSS](https://andrewwangdev.com/rss.xml) · [Run locally](#run-locally)
 
-An edge-native, high-performance personal blog and technical showcase, built with **Astro 7 (SSR)** and deployed to **Cloudflare Workers**. Powered by **Cloudflare D1** distributed SQLite database, stateless signed cookie sessions, and **Tailwind CSS**.
----
+## Explore the site
 
-## 🌟 Key Architecture & Features
+- **Read and discuss.** Follow original articles and technology news in one feed. Reply to comments, leave a guestbook entry, or save articles and tools to your account.
+- **Find a tool.** Search by tool name, author, or tag, then open the project repository or download a release where available.
+- **Manage your account.** Sign in with a password, passkey, Google, or GitHub. Review connected accounts and sign out on all devices.
+- **Publish and moderate.** The admin console manages articles, news, resources, and complaints. The optional [news workflow](.github/workflows/daily-news.yml) runs manually. New imported digests identify the source and distinguish AI summaries from publisher excerpts.
 
-### 1. 📰 Content & Ecosystem
-- **Technical Blog**: Markdown-driven articles with real-time comments, nested replies, bookmarking, and liking.
-- **Resource Center**: Curated tool showcase, downloads, external repositories, and tag-filtered indexing.
-- **Tech News Ingestion**: Curated tech news pipeline (`scripts/fetch-daily-news.mjs` via `npm run news:fetch` or Admin Dashboard), using Google Gemini AI to synthesize, format, and publish technology news directly to Cloudflare D1.
-- **Interactive Guestbook**: Moderated community wall with rate limits and Turnstile bot challenge.
-- **Comprehensive Admin Dashboard** (`/admin`): Complete back-office management for articles, news, resources, user restrictions, and DMCA/complaint tickets.
+The interface supports English, Simplified Chinese, Traditional Chinese, Japanese, and German.
 
-### 2. 🛡️ Security, Authentication & Privacy Protection
-- **Biometric Passwordless Auth (Passkeys & WebAuthn / FIDO2)**: Hardware-backed secure login (Touch ID, Face ID, Windows Hello) using native Web Crypto API with anti-replay signature counters.
-- **Bot Mitigation**: Cloudflare Turnstile protects login, registration, password modification, and ticket submission forms.
-- **Edge Rate Limiting**: In-memory sliding-window rate limiter in middleware (`src/middleware.ts`) with admin bypass.
-- **DOM XSS Sanitization**: Strict HTML entity escaping for user comments, admin forms, and dynamic notification payloads.
-- **Anti-Scraping Email Protection**: Sitewide email addresses are dynamically assembled at runtime to block crawler scrapers.
-- **SEO & Multilingual RSS**: Dynamic runtime XML Sitemap (`/sitemap.xml`) querying D1 directly, auto-generated RSS Feed (`/rss.xml`), native 5-language i18n support, and semantic meta tags.
+## Run locally
 
----
+Use Git, Node.js 22.23.4 or later in the 22.x line, and npm 10 or later. The lockfile includes Wrangler. You can run the public pages with local storage and no Cloudflare login.
 
-## 📂 Project Directory Structure
+Run these commands in a **fresh checkout**. For an existing database, follow the [upgrade guide](docs/d1.md#upgrade-an-existing-database).
 
-```text
-.
-├── .github/
-│   └── workflows/
-│       └── daily-news.yml        # Manual news ingestion workflow (workflow_dispatch)
-├── public/                       # Static assets (favicons, manifests, PGP keys)
-├── scripts/
-│   └── fetch-daily-news.mjs      # Gemini-powered news scraper & edge ingestion
-├── src/
-│   ├── components/               # Reusable UI modules (Comments, Modals, Navbars)
-│   ├── i18n/
-│   │   └── ui.ts                 # Multilingual localization dictionaries (5 languages)
-│   ├── layouts/
-│   │   └── Layout.astro          # Global master layout, sticky header, drawer, and footer
-│   ├── pages/
-│   │   ├── api/                  # Edge API routes (Auth, Passkey, Admin, Comments, OAuth)
-│   │   ├── admin/                # Admin management console
-│   │   ├── blog/                 # Blog post dynamic routes (/blog/:id)
-│   │   ├── news/                 # News list & detail pages (/news/:id)
-│   │   ├── resources/            # Resource center & download details (/resources/:id)
-│   │   ├── 404.astro             # Custom localized 404 error page
-│   │   ├── about.astro           # Single-page A4 print-optimized developer portfolio
-│   │   ├── account.astro         # User settings, passkey & OAuth binding center
-│   │   ├── guestbook.astro       # Community guestbook
-│   │   ├── index.astro           # Homepage & featured technical showcases
-│   │   ├── login.astro           # Unified login portal (Password, Passkey, OAuth)
-│   │   ├── register.astro        # User registration with email code verification
-│   │   ├── privacy.astro         # GDPR/CCPA Privacy Policy
-│   │   ├── terms.astro           # Terms of Service
-│   │   ├── robots.txt.ts         # Edge robots.txt crawler directive endpoint
-│   │   ├── rss.xml.ts            # Dynamic RSS 2.0 feed generator
-│   │   └── sitemap.xml.ts        # Dynamic D1-backed sitemap generator
-│   ├── styles/
-│   │   └── global.css            # Tailwind directives, animations, and print styling
-│   ├── utils/                    # Session signing, sanitization, WebAuthn, DB helpers
-│   └── middleware.ts             # Global rate-limiting, session validation, and i18n routing
-├── schema.sql                    # Cloudflare D1 SQLite database table schema
-├── astro.config.mjs              # Astro configuration & Cloudflare adapter setup
-├── wrangler.json.example         # Cloudflare Workers bindings & D1 database template
-└── package.json                  # Dependencies & npm scripts
-```
-
----
-
-## 🛠️ Tech Stack Breakdown
-
-| Layer | Technology |
-| :--- | :--- |
-| **Framework** | [Astro 7](https://astro.build/) (`output: 'server'`) |
-| **Edge Runtime** | [Cloudflare Workers](https://workers.cloudflare.com/) via `@astrojs/cloudflare` |
-| **Database** | [Cloudflare D1](https://developers.cloudflare.com/d1/) (Distributed Serverless SQLite) |
-| **Session & Auth** | Stateless HMAC-SHA256 Signed Cookies + [Cloudflare D1](https://developers.cloudflare.com/d1/) |
-| **Styling** | [Tailwind CSS](https://tailwindcss.com/) + `@tailwindcss/typography` |
-| **Bot Protection** | [Cloudflare Turnstile](https://www.cloudflare.com/application-services/products/turnstile/) |
-| **Email Service** | [Resend](https://resend.com/) |
-| **Type Safety** | [TypeScript](https://www.typescriptlang.org/) |
-
----
-
-## 🚀 Getting Started Locally
-
-### 1. Prerequisites
-- **Node.js**: `>= 22.12.0`
-- **npm** or **pnpm**
-- **Cloudflare Wrangler CLI**: `npm install -g wrangler` (or via `npx wrangler`)
-
-### 2. Clone & Install Dependencies
-```bash
+```sh
 git clone https://github.com/AndrewWangDev/My_Personal_Blog.git
 cd My_Personal_Blog
-npm install
+npm ci
+cp wrangler.example.json wrangler.json
+npx wrangler d1 execute DB --local --config wrangler.json --file=schema.sql
+npx wrangler d1 execute DB --local --config wrangler.json --file=docs/d1-baseline.sql
+npx wrangler d1 migrations list DB --local --config wrangler.json
 ```
 
-### 3. Configure Environment Variables
-Copy the example configuration templates:
-```bash
-# Frontend environment variables
-cp .env.example .env
+Expect **No migrations to apply**. The schema includes the first five migrations. The second SQL file records that baseline for Wrangler. If any of those migrations appear as pending, [check the database](docs/d1.md#verify-the-database) before proceeding.
 
-# Serverless Workers local secrets
-cp .dev.vars.example .dev.vars
-```
-
-Edit `.env` and `.dev.vars` with your respective API keys:
-- `PUBLIC_TURNSTILE_SITE_KEY`: Cloudflare Turnstile Site Key
-- `PUBLIC_GOOGLE_CLIENT_ID`: Google Cloud OAuth Web Client ID
-- `TURNSTILE_SECRET_KEY`: Cloudflare Turnstile Secret Key
-- `RESEND_API_KEY`: Resend API key for sending registration codes
-- `SESSION_SECRET`: Strong 32+ character random string for HMAC-SHA256 session signing
-- `GITHUB_CLIENT_ID` & `GITHUB_CLIENT_SECRET`: GitHub OAuth App credentials
-- `GEMINI_API_KEY`: Google AI Studio API Key (for automated tech news synthesis)
-- `CRON_SECRET`: Secret token for authenticating news ingestion webhooks
-
-### 4. Initialize Local D1 Database
-Execute the database schema locally using Wrangler:
-```bash
-npx wrangler d1 execute DB --local --file=schema.sql
-```
-
-### 5. Launch Development Server
-```bash
+```sh
 npm run dev
 ```
-Open [http://localhost:4321](http://localhost:4321) in your browser.
 
----
+Open [localhost:4321](http://localhost:4321/). The new database starts without articles. To see a post on the homepage and in [the local RSS feed](http://localhost:4321/rss.xml), run this once in a second terminal from the repository root.
 
-## 🚢 Production Deployment
-
-### 1. Initialize Cloudflare D1 Database (Remote)
-Create your D1 database on Cloudflare:
-```bash
-npx wrangler d1 create my_website_db
-```
-Copy `wrangler.json.example` to `wrangler.json` (which is gitignored) and update with the generated `database_id` and KV namespace ID, then apply the schema:
-```bash
-npx wrangler d1 execute DB --remote --file=schema.sql
+```sh
+npx wrangler d1 execute DB --local --config wrangler.json --command "INSERT INTO blog_posts (title, content) VALUES ('Hello, Astro', 'My first local article.');"
 ```
 
-### 2. Configure Cloudflare Secrets
-Set your production environment secrets via Wrangler:
-```bash
-npx wrangler secret put TURNSTILE_SECRET_KEY
-npx wrangler secret put RESEND_API_KEY
-npx wrangler secret put SESSION_SECRET
-npx wrangler secret put GITHUB_CLIENT_ID
-npx wrangler secret put GITHUB_CLIENT_SECRET
-npx wrangler secret put CRON_SECRET
-```
+Refresh the page. RSS entries use the published site's canonical URLs.
 
-### 3. Build & Deploy
-```bash
+## Configure integrations
+
+Use [`.env.example`](.env.example) for public build settings and [`.dev.vars.example`](.dev.vars.example) for local Worker secrets. Put your values in `.env` and `.dev.vars` respectively. Set only the values you need, using development credentials. Restart the dev server after changes. Keep private keys out of `PUBLIC_*` variables.
+
+| Feature | Configuration |
+| --- | --- |
+| Signed sessions | Generate a private `SESSION_SECRET` with at least 32 random bytes. D1 tracks revocations and account versions. The `SESSION` KV binding supports legacy sessions. |
+| Password sign-in and registration | Configure Turnstile with `PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Registration codes also require `RESEND_API_KEY` and a verified [sender](src/pages/api/auth/send-code.ts). |
+| Google and GitHub | Set `PUBLIC_GOOGLE_CLIENT_ID` for Google and `GITHUB_CLIENT_ID` plus `GITHUB_CLIENT_SECRET` for GitHub. Set the GitHub callback to `/api/auth/github` on your origin. |
+| Manual news import | Set `SITE_URL` to the intended target and match `CRON_SECRET` on both sides. The [importer](scripts/fetch-daily-news.mjs) uses the public site by default. An optional `GEMINI_API_KEY` enables AI summaries. |
+
+## Test and release
+
+The [CI workflow](.github/workflows/ci.yml) builds the Worker and exercises account and bookmark flows against an isolated D1 database. Run the same checks in a clean checkout with `npm ci`, the example Wrangler configuration, and no provider credentials.
+
+```sh
 npm run build
-npx wrangler deploy
+npm run test:ci
+npm audit --audit-level=high
+npm run generate-types
+npm run check
 ```
 
----
+Open a pull request against `main` and keep the branch up to date. GitHub requires **Build & Static Type Check**. Deployment is a separate step.
 
-## 📜 Database Schema Summary (`schema.sql`)
+For a Cloudflare deployment, configure the `DB` and `SESSION` bindings for your account and provision Worker secrets. Follow the [D1 setup, backup, and recovery guide](docs/d1.md) before switching traffic. Build the approved commit with your public settings and inspect the generated Worker configuration. If you host a fork, update the site URL, feed links, and email sender for your domain.
 
-The Cloudflare D1 database includes 16 core tables:
-- `users`: Core user accounts (email, password hash, role, provider, profile)
-- `deleted_users`: 30-day cool-down protection against email registration spam
-- `comments`: Multi-level hierarchical discussions with soft deletion
-- `interactions`: Unified store for post likes, resource bookmarks, and news likes
-- `resources`: Developer software, tools, and downloadable packages
-- `news`: Automated daily technology news articles
-- `blog_posts`: Technical articles with Markdown text and summaries
-- `notifications`: System broadcast and user-targeted notifications
-- `notification_reads`: Per-user read receipt tracking for system broadcasts
-- `showcase`: Featured project hero banners and external portfolio showcases
-- `settings`: Key-value dynamic system configuration (e.g. daily complaint limits)
-- `complaints`: User ticket submissions, feedback, and DMCA dispute records
-- `user_passkeys`: Registered WebAuthn FIDO2 public keys, counters, and transport types
-- `user_oauth_accounts`: Bound third-party accounts (Google, GitHub)
-- `email_verifications`: Email one-time passcode (OTP) verification records
-- `email_logs`: Audit log for outbound email rate limiting and domain tracking
+```sh
+npm run build
+npx wrangler deploy --config dist/server/wrangler.json --keep-vars --dry-run
+```
 
----
+Check the Worker name, routes, bindings, and the 15-minute retention schedule. After verifying CI for the release commit, run the deploy command without `--dry-run`. Verify the active version, homepage, and RSS feed.
 
-## 📄 License
-
-This project is licensed under the [MIT License](https://opensource.org/licenses/MIT). You are free to fork, adapt, and build upon it with attribution.
-
----
-
-<p align="center">
-  Crafted with care by <a href="https://andrewwangdev.com">Andrew Wang Dev</a>.
-</p>
+[Contributing](.github/CONTRIBUTING.md) · [Report a security issue](.github/SECURITY.md) · [MIT license](LICENSE)
