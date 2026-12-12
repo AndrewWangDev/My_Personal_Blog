@@ -508,7 +508,7 @@ const adminI18n = JSON.stringify({
             const mappedReason = escapeHtml(reasonMap[item.reason] || item.reason);
             const timeStr = escapeHtml(new Date(item.created_at).toLocaleDateString('zh-CN'));
             const statusBadge = item.status === 'resolved' ? `<span class="px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-xs font-bold">${i18n['admin.status_resolved']}</span>` : `<span class="px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs font-bold">${i18n['admin.form_status_pending']}</span>`;
-            const userDeletedBadge = item.is_deleted ? `<span class="text-xs text-red-500 font-bold ml-2">${i18n['admin.user_withdrawn']}</span>` : '';
+            const userDeletedBadge = item.is_deleted_by_user === 1 ? `<span class="text-xs text-red-500 font-bold ml-2">${i18n['admin.user_withdrawn']}</span>` : '';
             const details = escapeHtml((item.details || '').substring(0, 50)) + '...';
             const safeId = escapeHtml(item.id);
             const safeTargetType = escapeHtml(item.target_type);
