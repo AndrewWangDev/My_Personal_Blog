@@ -163,3 +163,48 @@ test('news CLI distinguishes publication, duplicates and failures, retaining fee
     assert.equal(payload.content, 'Summary');
   }
 });
+
+test('news CLI advances only after an explicit duplicate, even if a committed response is lost', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'blog-feed-outcome-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const script = new URL('../scripts/fetch-daily-news.mjs', import.meta.url).href;
+  for (const [outcomes, exit, attempts, writes] of [
+    [['lost', 'published'], 1, 1, 1],
+    [['failed', 'published'], 1, 1, 0],
+    [['invalid', 'published'], 1, 1, 0],
+    [['duplicate', 'lost', 'published'], 1, 2, 1],
+    [['duplicate', 'failed', 'published'], 1, 2, 0],
+    [['duplicate', 'published', 'published'], 0, 2, 1],
+    [['duplicate', 'duplicate'], 0, 2, 0],
+  ]) {
+    const mock = `
+      const outcomes = ${JSON.stringify(outcomes)};
+      globalThis.fetch = async (url, options) => {
+        if (url.startsWith('https://feeds.arstechnica.com/')) {
+          return new Response(outcomes.map((_, i) =>
+            '<item><title>AI update</title><link>https://arstechnica.com/item-' + i + '</link></item>'
+          ).join(''));
+        }
+        if (url !== 'https://example.invalid/api/internal/news') throw Error('Unexpected destination');
+        console.log('attempt ' + JSON.parse(options.body).source_url);
+        const outcome = outcomes.shift();
+        if (outcome === 'failed') return new Response(null, { status: 503 });
+        if (outcome === 'invalid') return new Response('incomplete', { status: 201 });
+        if (outcome === 'duplicate') return Response.json({ success: true, skipped: true, id: 1 });
+        console.log('committed');
+        if (outcome === 'lost') throw Error('Lost response after commit');
+        return Response.json({ success: true, id: 2 }, { status: 201 });
+      };
+      await import(${JSON.stringify(script)});
+    `;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', mock], {
+      cwd, encoding: 'utf8', timeout: 10000,
+      env: { SITE_URL: 'https://example.invalid', CRON_SECRET: 'fixture' },
+    });
+    assert.equal(result.status, exit, outcomes.join(', ') + ' ' + result.stderr);
+    assert.deepEqual(result.stdout.match(/^attempt .+$/gm),
+      Array.from({ length: attempts }, (_, i) => 'attempt https://arstechnica.com/item-' + i));
+    assert.equal(result.stdout.match(/^committed$/gm)?.length ?? 0, writes);
+    if (exit) assert.doesNotMatch(result.stdout, /Published news ID|already exist/);
+  }
+});

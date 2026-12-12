@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { test } from 'node:test';
@@ -144,6 +145,59 @@ try {
       assert.deepEqual(observed, expected);
       const anotherPage = await (await request(path, { cookie: other })).json();
       assert.deepEqual(anotherPage[field].map(item => item.id), [1]);
+    }
+  });
+
+  await test('legacy and canonical bookmarks share detail state, count and removal for each owner', async () => {
+    const owner = 'legacy-saves';
+    const cookie = await account(owner);
+    const other = await account('other-saves');
+    await db.batch([
+      db.prepare("INSERT INTO blog_posts (id,title,content) VALUES (1003,'Saved','Post')"),
+      db.prepare("INSERT INTO resources (id,name,summary) VALUES (1003,'Saved','Resource')"),
+    ]);
+    for (const [type, prefix, route, field] of [
+      ['post_bookmark', 'blog_', 'bookmarks', 'posts'],
+      ['resource_bookmark', 'res_', 'resource-bookmarks', 'resources'],
+    ]) {
+      const path = '/api/interactions';
+      const canonical = prefix + '1003';
+      const detail = async (id, session = cookie) => (await (await request(
+        path + '?' + new URLSearchParams({ target_type: type, target_id: id }), { cookie: session },
+      )).json());
+      const toggle = async targetId => (await (await request(path, {
+        method: 'POST', cookie, json: { targetType: type, targetId },
+      })).json()).action;
+      const list = async () => (await (await request('/api/account/' + route, { cookie })).json())[field];
+      const save = (user, id) => statement(
+        'INSERT INTO interactions(user_id,target_type,target_id) VALUES (?,?,?)', user, type, id,
+      ).run();
+      await save(owner, '1003');
+      await save('other-saves', canonical);
+      const before = (await detail('1003')).total;
+      assert.equal(before, 2);
+      assert.equal((await detail(canonical)).hasInteracted, true);
+      assert.deepEqual((await list()).map(item => item.id), [1003]);
+      assert.equal(await toggle(canonical), 'removed');
+      assert.deepEqual(await list(), []);
+      assert.equal((await detail('1003')).hasInteracted, false);
+      assert.equal((await detail(canonical, other)).hasInteracted, true);
+      assert.equal((await detail(canonical)).total, before - 1);
+
+      assert.equal(await toggle(1003), 'added');
+      assert.equal(await statement('SELECT target_id FROM interactions WHERE user_id=? AND target_type=?',
+        owner, type).first('target_id'), canonical);
+      await save(owner, '1003');
+      assert.equal((await detail(canonical)).total, before);
+      assert.deepEqual((await list()).map(item => item.id), [1003]);
+      assert.equal(await toggle('1003'), 'removed');
+      assert.deepEqual(await list(), []);
+      assert.equal((await detail(canonical)).hasInteracted, false);
+      assert.equal((await detail('1003', other)).hasInteracted, true);
+
+      const concurrent = await Promise.all([toggle(canonical), toggle('1003')]);
+      assert.deepEqual(concurrent.sort(), ['added', 'removed']);
+      assert.deepEqual(await list(), []);
     }
   });
 
@@ -431,6 +485,66 @@ try {
     assert.equal(await db.prepare("SELECT token_version FROM users WHERE id='password-owner'").first('token_version'), 3);
     assert.equal((await request('/api/account/passkeys', { cookie: fresh })).status, 401);
     assert.equal((await request('/api/account/passkeys', { cookie: cookieFrom(winner, 'user_session') })).status, 200);
+  });
+
+  await test('the rendered deletion form switches after first password setup and preserves whitespace', async () => {
+    let cookie = await account('delete-form');
+    const page = await (await request('/account', { cookie })).text();
+    const script = [...page.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
+      .map(match => match[1]).find(source => source.includes('confirm-delete-auth'));
+    assert.ok(script);
+    assert.match(page, /type="text"\s+id="confirm-delete-auth"/);
+
+    // Run the shipped handlers against the actual Worker routes with a small DOM adapter.
+    const elements = new Map();
+    function element(id) {
+      if (!elements.has(id)) elements.set(id, {
+        value: '', classList: { add() {}, remove() {} }, querySelector() { return null; },
+        addEventListener(name, handler) { this[name] = handler; }, reset() {},
+      });
+      return elements.get(id);
+    }
+    const password = '  ' + crypto.randomUUID() + ' ';
+    const calls = [];
+    runInNewContext(script, {
+      document: {
+        getElementById: element, querySelectorAll: () => [],
+        addEventListener(name, handler) { if (name === 'DOMContentLoaded') handler(); },
+      },
+      window: { location: { search: '' }, addEventListener() {} },
+      localStorage: { getItem() {}, setItem() {} }, URLSearchParams, setTimeout() {},
+      FormData: class { entries() { return [['newPassword', password]]; } },
+      async fetch(path, options) {
+        if (!options) return Response.json({ success: false });
+        const json = JSON.parse(options.body);
+        const res = await request(path, { method: options.method, cookie, json });
+        cookie = cookieFrom(res, 'user_session') ?? cookie;
+        calls.push({ path, status: res.status });
+        return res;
+      },
+    });
+    const input = element('confirm-delete-auth');
+    const check = element('confirm-delete-checkbox');
+    const submit = element('btn-confirm-delete');
+    input.value = 'DELETE';
+    check.checked = true;
+    await element('password-form').submit({ preventDefault() {} });
+    assert.deepEqual(calls[0], { path: '/api/account/password', status: 200 });
+    assert.equal(input.type, 'password');
+    assert.ok(input.placeholder && input.placeholder !== 'DELETE');
+    assert.equal(element('delete-auth-label').textContent, input.placeholder);
+    assert.equal(input.value, '');
+    assert.equal(check.checked, false);
+    assert.equal(submit.disabled, true);
+    input.value = password;
+    input.input();
+    assert.equal(submit.disabled, true);
+    check.checked = true;
+    check.change();
+    assert.equal(submit.disabled, false);
+    await submit.click();
+    assert.deepEqual(calls[1], { path: '/api/account/delete', status: 200 });
+    assert.equal(await db.prepare("SELECT id FROM users WHERE id='delete-form'").first(), null);
   });
 
   await test('a signed passkey assertion can consume its challenge only once', async () => {

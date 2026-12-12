@@ -20,6 +20,17 @@ const bookmarkQueries = {
   },
 } as const;
 
+// Detail pages and the saved list must agree on historical numeric IDs.
+export function bookmarkIds(type: string, value: unknown) {
+  const query = Object.values(bookmarkQueries).find(entry => entry.type === type);
+  if (!query) return undefined;
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const raw = String(value);
+  const legacy = raw.startsWith(query.prefix) ? raw.slice(query.prefix.length) : raw;
+  if (!/^[1-9][0-9]*$/.test(legacy) || !Number.isSafeInteger(Number(legacy))) return null;
+  return { canonical: query.prefix + legacy, legacy };
+}
+
 type Cursor = [string, number];
 
 function parseCursor(value: string): Cursor | null {

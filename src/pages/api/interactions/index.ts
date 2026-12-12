@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { bookmarkIds } from '../../../utils/bookmark-page';
 import { jsonObject } from '../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
@@ -26,6 +27,19 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
   try {
     const db = env.DB;
+    const ids = bookmarkIds(targetType, targetId);
+    if (ids === null) return Response.json({ error: '无效的收藏目标' }, { status: 400 });
+    if (ids) {
+      const summary = await db.prepare(`
+        SELECT COUNT(DISTINCT user_id) AS total, MAX(user_id = ?1) AS saved
+        FROM interactions WHERE target_type = ?2 AND target_id IN (?3, ?4)
+      `).bind(userId ?? null, targetType, ids.canonical, ids.legacy)
+        .first<{ total: number; saved: number | null }>();
+      return Response.json({
+        success: true, total: summary?.total ?? 0, hasInteracted: Boolean(summary?.saved),
+      }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
+
     // 获取总点赞/收藏数
     const countResult = await db.prepare(`
       SELECT count(*) as total 
@@ -69,6 +83,25 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     const db = env.DB;
+
+    const ids = bookmarkIds(targetType, targetId);
+    if (ids === null) return Response.json({ error: '无效的收藏目标' }, { status: 400 });
+    if (ids) {
+      // Within this D1 batch, changes() is the row count of the preceding DELETE.
+      // Remove both aliases together, or add only the canonical ID if neither existed.
+      const [removed] = await db.batch([
+        db.prepare(`
+          DELETE FROM interactions
+          WHERE user_id = ? AND target_type = ? AND target_id IN (?, ?)
+          RETURNING id
+        `).bind(userId, targetType, ids.canonical, ids.legacy),
+        db.prepare(`
+          INSERT INTO interactions (user_id, target_type, target_id)
+          SELECT ?, ?, ? WHERE changes() = 0
+        `).bind(userId, targetType, ids.canonical),
+      ]);
+      return Response.json({ success: true, action: removed.results.length ? 'removed' : 'added' });
+    }
 
     // 检查是否已存在
     const existing = await db.prepare(`
