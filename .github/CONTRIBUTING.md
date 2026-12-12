@@ -12,44 +12,17 @@ All contributors and participants are expected to adhere to our [Code of Conduct
 
 ## Getting Started
 
-### Prerequisites
-* **Node.js**: `v22.x` or higher
-* **npm**: `v10.x` or higher
-* **Cloudflare Wrangler**: Installed via project devDependencies (`npx wrangler`)
+### Local setup
 
-### Local Setup
-1. **Fork and Clone** the repository:
-   ```bash
-   git clone https://github.com/<your-username>/My_Personal_Blog.git
-   cd My_Personal_Blog
-   ```
-
-2. **Install Dependencies**:
-   ```bash
-   npm install
-   ```
-
-3. **Initialize Local Cloudflare D1 Database**:
-   ```bash
-   npx wrangler d1 execute DB --local --file=schema.sql
-   ```
-
-4. **Start the Local Development Server**:
-   ```bash
-   npm run dev
-   ```
-   Open [http://localhost:4321](http://localhost:4321) in your browser.
+Follow the [local quickstart](../README.md#run-locally) in a fresh clone of your fork. It installs the locked dependencies, configures Wrangler, and initializes D1 with its migration history. Use the [upgrade guide](../docs/d1.md#upgrade-an-existing-database) for an existing database.
 
 ---
 
 ## Development & Testing Workflow
 
-### Verification before Submission
-Before pushing changes or submitting a Pull Request, always verify that the project builds without errors:
-```bash
-npm run build
-```
-This triggers Astro's TypeScript compilation, asset bundling, and Cloudflare Worker entry point verification.
+### Verification before submission
+
+Run the [CI checks](../README.md#test-and-release) with the example Wrangler configuration before opening a pull request. GitHub requires **Build & Static Type Check** on an up-to-date branch targeting `main`.
 
 ### Git Commit Guidelines
 We follow the [Conventional Commits](https://www.conventionalcommits.org/) specification:
@@ -75,7 +48,7 @@ git commit -m "fix(auth): enforce strict session token version verification in m
    git checkout -b fix/your-issue-or-feature
    ```
 2. Make clean, focused commits with meaningful commit messages.
-3. Ensure `npm run build` passes with zero errors.
+3. Run the local CI checks listed above.
 4. Push your branch to your fork:
    ```bash
    git push origin fix/your-issue-or-feature
