@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { bookmarkIds } from '../../../../utils/bookmark-page';
 import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
@@ -51,14 +52,19 @@ export const DELETE: APIRoute = async ({ params, locals }) => {
     return new Response(JSON.stringify({ error: "Forbidden: Admin access required" }), { status: 403 });
   }
   const { id } = params;
-  if (!id) return new Response(JSON.stringify({ error: "Missing ID" }), { status: 400 });
+  const ids = bookmarkIds('resource_bookmark', id);
+  if (!ids || ids.legacy !== id) return Response.json({ error: 'Invalid ID' }, { status: 400 });
 
   try {
     const db = env.DB;
     // 使用 batch 原子级联清理所有关联 interactions 和 comments
     await db.batch([
-      db.prepare("DELETE FROM interactions WHERE target_type IN ('resource_like', 'resource_bookmark') AND target_id = ?").bind(`res_${id}`),
-      db.prepare("DELETE FROM comments WHERE post_id = ?").bind(`res_${id}`),
+      db.prepare(`
+        DELETE FROM interactions
+        WHERE (target_type = 'resource_bookmark' AND target_id IN (?1, ?2))
+           OR (target_type = 'resource_like' AND target_id = ?1)
+      `).bind(ids.canonical, ids.legacy),
+      db.prepare("DELETE FROM comments WHERE post_id = ?").bind(ids.canonical),
       db.prepare("DELETE FROM resources WHERE id = ?").bind(id)
     ]);
     return new Response(JSON.stringify({ success: true, message: "删除成功" }), { status: 200 });

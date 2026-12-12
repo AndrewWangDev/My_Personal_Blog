@@ -618,6 +618,117 @@ try {
       assert.equal(await statement('SELECT COUNT(*) AS n FROM user_oauth_accounts WHERE user_id=?', id).first('n'), 0);
     }
   });
+
+  for (const [route, type, prefix, list, field, other] of [
+    ['blog', 'post_bookmark', 'blog_', 'bookmarks', 'posts', 'resource_bookmark'],
+    ['resources', 'resource_bookmark', 'res_', 'resource-bookmarks', 'resources', 'post_bookmark'],
+  ]) {
+    await test('admin deletion clears both bookmark ID formats for ' + route, async () => {
+      const owner = 'saved-' + route;
+      const cookie = await account(owner);
+      const admin = await account('admin-' + route);
+      const id = route === 'blog' ? '2001' : '2002';
+      const save = (user, kind, target) => statement(
+        'INSERT INTO interactions(user_id,target_type,target_id) VALUES (?,?,?)', user, kind, target,
+      );
+      await db.batch([
+        statement("UPDATE users SET role='admin' WHERE id=?", 'admin-' + route),
+        statement("INSERT INTO blog_posts (id,title,content) VALUES (?,'Post','Text')", id),
+        statement("INSERT INTO resources (id,name,summary) VALUES (?,'File','Text')", id),
+        save(owner, type, id), save(owner, type, prefix + id), save('admin-' + route, type, id),
+        save(owner, other, id), save(owner, type, prefix + '1'),
+        save(owner, type.replace('_bookmark', '_like'), prefix + id),
+        statement("INSERT INTO comments(post_id, user_id, content) VALUES (?, ?, 'Text')", prefix + id, owner),
+      ]);
+      const path = '/api/admin/' + route + '/' + id;
+      const saved = async () => (await (await request('/api/account/' + list, { cookie })).json())[field]
+        .map(item => item.id).sort((a, b) => a - b);
+      const count = kind => statement(
+        'SELECT COUNT(*) AS n FROM interactions WHERE target_type=? AND target_id IN (?,?)',
+        kind, id, prefix + id,
+      ).first('n');
+      assert.equal((await request(path, { method: 'DELETE', cookie })).status, 403);
+      assert.deepEqual(await saved(), [1, Number(id)]);
+      assert.equal(await count(type), 3);
+      assert.equal((await request(path, { method: 'DELETE', cookie: admin })).status, 200);
+      assert.equal(await count(type), 0);
+      assert.equal(await count(other), 1);
+      assert.equal(await count(type.replace('_bookmark', '_like')), 0);
+      assert.equal(await statement('SELECT id FROM comments WHERE post_id=?', prefix + id).first(), null);
+      assert.deepEqual(await saved(), [1]);
+      for (const targetId of [id, prefix + id]) {
+        const state = await request('/api/interactions?' + new URLSearchParams({
+          target_type: type, target_id: targetId,
+        }), { cookie });
+        assert.deepEqual(await state.json(), { success: true, total: 0, hasInteracted: false });
+        // A stale detail page cannot recreate a bookmark after deletion.
+        const late = await request('/api/interactions', {
+          cookie, method: 'POST', json: { targetType: type, targetId },
+        });
+        assert.equal(late.status, 404);
+      }
+      assert.equal(await count(type), 0);
+      // Rows left by older deletions must also be invisible, without a global cleanup.
+      await save(owner, type, id).run();
+      const orphan = await request('/api/interactions?' + new URLSearchParams({
+        target_type: type, target_id: prefix + id,
+      }), { cookie });
+      assert.deepEqual(await orphan.json(), { success: true, total: 0, hasInteracted: false });
+      assert.deepEqual(await saved(), [1]);
+    });
+  }
+
+  await test('admin table marks only complaints withdrawn by their owner', async () => {
+    const owner = await account('withdraw-owner');
+    const admin = await account('withdraw-admin');
+    await db.prepare("UPDATE users SET role='admin' WHERE id='withdraw-admin'").run();
+    const create = details => statement(`
+      INSERT INTO complaints(user_id,target_type,target_id,reason,details,result)
+      VALUES ('withdraw-owner','blog','1','r1',?,'Notes') RETURNING id
+    `, details).first('id');
+    const withdrawn = await create('Withdrawn complaint');
+    const active = await create('Active complaint');
+    const path = '/api/complaints/delete?id=' + withdrawn;
+    assert.equal((await request(path, { method: 'DELETE', cookie: admin })).status, 404);
+    assert.equal((await request(path, { method: 'DELETE', cookie: owner })).status, 200);
+    const mine = await (await request('/api/complaints/user', { cookie: owner })).json();
+    assert.deepEqual(mine.complaints.map(row => row.id), [active]);
+    const res = await request('/api/admin/complaints', { cookie: admin });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    const row = data.complaints.find(item => item.id === withdrawn);
+    assert.equal(row.is_deleted_by_user, 1);
+    assert.equal(row.details, 'Withdrawn complaint');
+    assert.equal(row.result, 'Notes');
+
+    // Run the shipped admin table renderer with the actual API payload and translations.
+    const page = await (await request('/admin', { cookie: admin })).text();
+    const scripts = [...page.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(match => match[1]);
+    const window = {};
+    runInNewContext(scripts.find(s => s.includes('window.__ADMIN_I18N__ =')), { window });
+    const badge = window.__ADMIN_I18N__['admin.user_withdrawn'];
+    assert.ok(badge);
+    const tbody = {};
+    const control = {
+      style: {}, classList: { add() {}, remove() {} }, querySelector() {}, addEventListener() {},
+    };
+    const fetched = [];
+    runInNewContext(scripts.find(s => s.includes('function renderTable(')), {
+      window, localStorage: { getItem: () => 'complaints', setItem() {} },
+      document: {
+        getElementById: id => id === 'data-table-body' ? tbody : control,
+        querySelectorAll: () => [],
+        addEventListener(name, handler) { if (name === 'DOMContentLoaded') handler(); },
+      },
+      async fetch(url) { fetched.push(url); return { json: async () => data }; },
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(fetched, ['/api/admin/complaints']);
+    const rows = tbody.innerHTML.split('</tr>');
+    const tableRow = id => rows.find(html => html.includes('data-id="' + id + '"'));
+    assert.ok(tableRow(withdrawn).includes(badge));
+    assert.ok(!tableRow(active).includes(badge));
+  });
 } finally {
   await fixture.close();
 }

@@ -28,7 +28,7 @@ export function bookmarkIds(type: string, value: unknown) {
   const raw = String(value);
   const legacy = raw.startsWith(query.prefix) ? raw.slice(query.prefix.length) : raw;
   if (!/^[1-9][0-9]*$/.test(legacy) || !Number.isSafeInteger(Number(legacy))) return null;
-  return { canonical: query.prefix + legacy, legacy };
+  return { canonical: query.prefix + legacy, legacy, table: query.table };
 }
 
 type Cursor = [string, number];
