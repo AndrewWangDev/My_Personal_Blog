@@ -116,32 +116,11 @@ export const POST: APIRoute = async (context) => {
       return new Response(JSON.stringify({ error: "人机验证失效，请刷新重试" }), { status: 400 });
     }
 
-    // 1. 获取动态限制 (带容错)
-    const settings: Record<string, number> = {};
-    try {
-      const response = await db.prepare("SELECT key, value FROM settings WHERE key LIKE 'email_%'").all();
-      if (response && response.results) {
-        response.results.forEach((row: any) => {
-          settings[row.key] = parseInt(row.value);
-        });
-      }
-    } catch (e) {
-      console.warn("Failed to load settings, using defaults:", e);
-    }
-
-    const monthlyLimit = settings['email_monthly_limit'] || 800;
-    const dailyLimit = settings['email_daily_limit'] || 30;
-    const hourlyLimit = settings['email_hourly_limit'] || 10;
-    const userDailyLimit = settings['email_user_daily_limit'] || 3;
-    const domainDailyLimit = settings['email_domain_daily_limit'] || 20;
-
     const resendApiKey = (cfEnv as any).RESEND_API_KEY;
     if (!resendApiKey) return Response.json({ error: '邮件服务配置错误' }, { status: 500 });
 
     const otp = await createDeliveryCode(email, requestId, getSessionSecret(cfEnv));
-    const delivery = await reserveEmailDelivery(db, email, domain, requestId, Object.hasOwn(templates, lang) ? lang : 'zh', {
-      monthlyLimit, dailyLimit, hourlyLimit, userDailyLimit, domainDailyLimit,
-    }, otp);
+    const delivery = await reserveEmailDelivery(db, email, domain, requestId, Object.hasOwn(templates, lang) ? lang : 'zh', otp);
     if (delivery.state === 'limit') {
       return Response.json({ error: '已达到发送额度，请稍后再试' }, { status: 429 });
     }

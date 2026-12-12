@@ -658,7 +658,8 @@ const adminI18n = JSON.stringify({
             const label = e.currentTarget.getAttribute('data-label');
             const newValue = await showAdminPrompt({
               title: i18n['admin.settings'] || '修改系统配置',
-              message: i18n['admin.prompt_modify_setting'].replace('{label}', label),
+              message: i18n['admin.prompt_modify_setting'].replace('{label}', label)
+                + (key.startsWith('email_') ? ' ' + i18n['admin.email_limit_hint'] : ''),
               defaultValue: value
             });
             if (newValue !== null && newValue !== value) {
