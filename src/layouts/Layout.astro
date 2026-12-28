@@ -30,6 +30,9 @@ const langMap: Record<string, string> = {
 };
 const htmlLang = langMap[lang] || 'en-US';
 
+// German navigation and account labels need more room before the drawer can collapse.
+const wideNav = lang === 'de';
+
 // Default SEO values
 const finalDesc = description || t['seo.home.desc'];
 const defaultOgPath = '/og-card-2026.png';
@@ -117,11 +120,11 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
 	</head>
 	<body class="bg-gray-50 dark:bg-slate-900 text-gray-800 dark:text-slate-200 font-sans antialiased">
 		<header id="global-header" class="bg-white/95 dark:bg-[#0B0F19]/95 backdrop-blur-xl shadow-sm sticky top-0 z-50 border-b border-gray-100 dark:border-slate-800">
-			<div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-				<div class="flex items-center space-x-4 lg:space-x-6 xl:space-x-10 min-w-max">
-					<a href="/" class="text-xl font-bold text-blue-600 tracking-tighter whitespace-nowrap flex-shrink-0">Andrew Wang Dev</a>
+			<div class:list={['mx-auto px-2 sm:px-4 h-16 flex items-center justify-between', wideNav ? 'max-w-7xl' : 'max-w-6xl']}>
+				<div class="flex items-center gap-4 xl:gap-6 min-w-max">
+					<a href="/" class="text-base min-[26rem]:text-xl font-bold text-blue-600 tracking-tighter whitespace-nowrap flex-shrink-0">Andrew Wang Dev</a>
 					
-					<nav class="hidden md:flex space-x-4 lg:space-x-6 xl:space-x-8 min-w-max">
+					<nav class:list={['hidden gap-4 xl:gap-6 min-w-max', wideNav ? 'xl:flex' : 'lg:flex']}>
 						<a href="/" class={`whitespace-nowrap text-[15px] flex-shrink-0 transition-colors ${Astro.url.pathname === '/' ? 'font-bold text-blue-600 dark:text-blue-400' : 'font-medium text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'}`}>{t['nav.home']}</a>
 						<a href="/resources" class={`whitespace-nowrap text-[15px] flex-shrink-0 transition-colors ${Astro.url.pathname.startsWith('/resources') ? 'font-bold text-blue-600 dark:text-blue-400' : 'font-medium text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'}`}>{t['nav.resources']}</a>
 						<a href="/news" class={`whitespace-nowrap text-[15px] flex-shrink-0 transition-colors ${Astro.url.pathname.startsWith('/news') ? 'font-bold text-blue-600 dark:text-blue-400' : 'font-medium text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'}`}>{t['nav.news']}</a>
@@ -130,7 +133,7 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
 					</nav>
 				</div>
 				
-				<div class="flex items-center space-x-2 md:space-x-4 min-w-max">
+				<div class="flex items-center gap-1 sm:gap-2 xl:gap-4 min-w-max">
 					<div class="hidden lg:block relative flex-shrink-0">
 						<input type="text" id="global-search-input" aria-label="Global Search" placeholder={t['search.placeholder']} class="pl-4 pr-12 min-h-[48px] bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 rounded-full text-xs font-medium text-gray-700 dark:text-slate-200 placeholder:text-gray-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/50 w-32 lg:w-36 xl:w-40 transition-all" />
 						<button aria-label="Search" class="absolute right-0 top-0 bottom-0 min-w-[48px] min-h-[48px] flex items-center justify-center cursor-pointer text-gray-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors rounded-r-full" id="global-search-btn">
@@ -138,7 +141,7 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
             </button>
 					</div>
 
-          <div class="flex items-center space-x-1.5 flex-shrink-0">
+          <div class="flex items-center gap-1 xl:gap-1.5 flex-shrink-0">
             <!-- Dark Mode Switcher -->
             <button id="theme-toggle" aria-label="Toggle Dark Mode" class="p-2 text-gray-400 hover:text-blue-600 dark:hover:text-yellow-400 transition-colors flex items-center">
               <svg id="theme-toggle-light-icon" class="hidden w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" fill-rule="evenodd" clip-rule="evenodd"></path></svg>
@@ -176,7 +179,7 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
               <span id="noti-badge" class="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 border-2 border-white dark:border-slate-900 rounded-full hidden"></span>
             </button>
 
-            <a href="/rss.xml" target="_blank" aria-label="RSS Feed" class="p-2 text-gray-400 hover:text-orange-500 dark:hover:text-orange-400 transition-colors" title="RSS Feed">
+            <a href="/rss.xml" target="_blank" aria-label="RSS Feed" class="hidden min-[24rem]:block p-2 text-gray-400 hover:text-orange-500 dark:hover:text-orange-400 transition-colors" title="RSS Feed">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 11a9 9 0 019 9M4 4a16 16 0 0116 16M4 20h.01"></path></svg>
             </a>
           </div>
@@ -203,7 +206,7 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
 						</div>
 					)}
 
-          <button id="mobile-menu-btn" aria-label="Mobile Menu" class="md:hidden p-2 text-gray-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
+          <button id="mobile-menu-btn" aria-label="Mobile Menu" class:list={['p-2 text-gray-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors', wideNav ? 'xl:hidden' : 'lg:hidden']}>
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
           </button>
 				</div>
