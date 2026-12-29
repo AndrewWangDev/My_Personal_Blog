@@ -1,0 +1,39 @@
+name: Set up CI toolchain
+description: Install the pinned Node.js release and verify its bundled npm before running project commands.
+
+inputs:
+  cache:
+    description: Package manager to cache. Leave empty for jobs that do not install dependencies.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Select the Node.js and bundled npm versions
+      id: versions
+      shell: bash
+      run: |
+        echo 'node=22.24.0' >> "$GITHUB_OUTPUT"
+        echo 'npm=10.9.9' >> "$GITHUB_OUTPUT"
+
+    - name: Install Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ steps.versions.outputs.node }}
+        package-manager-cache: false
+        cache: ${{ inputs.cache }}
+
+    - name: Verify Node.js and npm
+      shell: bash
+      env:
+        EXPECTED_NODE: ${{ steps.versions.outputs.node }}
+        EXPECTED_NPM: ${{ steps.versions.outputs.npm }}
+      run: |
+        actual_node=$(node --version)
+        actual_npm=$(npm --version)
+        echo "Using Node.js $actual_node and npm $actual_npm"
+        if [[ "$actual_node" != "v$EXPECTED_NODE" || "$actual_npm" != "$EXPECTED_NPM" ]]; then
+          echo "::error::Expected Node.js v$EXPECTED_NODE and npm $EXPECTED_NPM"
+          exit 1
+        fi
