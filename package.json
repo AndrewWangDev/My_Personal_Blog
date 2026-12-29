@@ -17,19 +17,19 @@
     "test:ci": "node --experimental-strip-types --test --test-reporter=tap tests/ci-regression.test.mjs tests/maintenance.test.mjs"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.4.10",
+    "@astrojs/cloudflare": "^14.4.11",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.4.14",
-    "marked": "^18.4.1",
+    "astro": "^7.5.4",
+    "marked": "^18.4.5",
     "tailwindcss": "^4.3.5",
     "xss": "^1.0.17"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
-    "miniflare": "5.20261201.0-beta",
+    "miniflare": "5.20261217.1",
     "typescript": "5.9.3",
-    "wrangler": "^4.172.1"
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "postcss-selector-parser": "^6.1.6",
