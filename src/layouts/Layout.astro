@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { env } from "cloudflare:workers";
 import { ui, defaultLang } from '../i18n/ui';
 import { getLangFromRequest } from '../utils/lang';
 import ComplaintModal from '../components/ComplaintModal.astro';
@@ -32,6 +33,19 @@ const htmlLang = langMap[lang] || 'en-US';
 
 // German navigation and account labels need more room before the drawer can collapse.
 const wideNav = lang === 'de';
+
+// Guestbook navigation visibility switch (only reads the single public setting, fail-closed)
+let showGuestbookNav = false;
+try {
+	const db = env.DB;
+	if (db) {
+		const row = await db.prepare("SELECT value FROM settings WHERE key = 'show_guestbook_nav'").first<{ value: string }>();
+		showGuestbookNav = row?.value === '1';
+	}
+} catch (e) {
+	console.error("Failed to load guestbook navigation setting", e);
+	showGuestbookNav = false;
+}
 
 // Default SEO values
 const finalDesc = description || t['seo.home.desc'];
@@ -73,7 +87,7 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
                 createScriptURL: passThrough
               });
             }
-          } catch (e) {}
+          } catch {}
         });
       }
 
@@ -128,7 +142,9 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
 						<a href="/" class={`whitespace-nowrap text-[15px] flex-shrink-0 transition-colors ${Astro.url.pathname === '/' ? 'font-bold text-blue-600 dark:text-blue-400' : 'font-medium text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'}`}>{t['nav.home']}</a>
 						<a href="/resources" class={`whitespace-nowrap text-[15px] flex-shrink-0 transition-colors ${Astro.url.pathname.startsWith('/resources') ? 'font-bold text-blue-600 dark:text-blue-400' : 'font-medium text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'}`}>{t['nav.resources']}</a>
 						<a href="/news" class={`whitespace-nowrap text-[15px] flex-shrink-0 transition-colors ${Astro.url.pathname.startsWith('/news') ? 'font-bold text-blue-600 dark:text-blue-400' : 'font-medium text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'}`}>{t['nav.news']}</a>
-						<a href="/guestbook" class={`whitespace-nowrap text-[15px] flex-shrink-0 transition-colors ${Astro.url.pathname.startsWith('/guestbook') ? 'font-bold text-blue-600 dark:text-blue-400' : 'font-medium text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'}`}>{t['nav.guestbook']}</a>
+						{showGuestbookNav && (
+							<a href="/guestbook" class={`whitespace-nowrap text-[15px] flex-shrink-0 transition-colors ${Astro.url.pathname.startsWith('/guestbook') ? 'font-bold text-blue-600 dark:text-blue-400' : 'font-medium text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'}`}>{t['nav.guestbook']}</a>
+						)}
 						<a href="/about" class={`whitespace-nowrap text-[15px] flex-shrink-0 transition-colors ${Astro.url.pathname.startsWith('/about') ? 'font-bold text-blue-600 dark:text-blue-400' : 'font-medium text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'}`}>{t['nav.about']}</a>
 					</nav>
 				</div>
@@ -226,7 +242,9 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
           <a href="/" class="block p-3 rounded-xl dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition-all font-bold text-sm">{t['nav.home']}</a>
           <a href="/resources" class="block p-3 rounded-xl dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition-all font-bold text-sm">{t['nav.resources']}</a>
           <a href="/news" class="block p-3 rounded-xl dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition-all font-bold text-sm">{t['nav.news']}</a>
-          <a href="/guestbook" class="block p-3 rounded-xl dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition-all font-bold text-sm">{t['nav.guestbook']}</a>
+          {showGuestbookNav && (
+            <a href="/guestbook" class="block p-3 rounded-xl dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition-all font-bold text-sm">{t['nav.guestbook']}</a>
+          )}
           <a href="/about" class="block p-3 rounded-xl dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition-all font-bold text-sm">{t['nav.about']}</a>
         </nav>
         <div class="p-6 border-t border-gray-100 dark:border-slate-800 space-y-4">
@@ -370,7 +388,7 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
 				const container = document.getElementById('toast-container');
 				if(!container) return;
 				const toast = document.createElement('div');
-				let bgClass = type === 'success' ? 'bg-emerald-500' : (type === 'error' ? 'bg-rose-500' : 'bg-gray-800');
+				const bgClass = type === 'success' ? 'bg-emerald-500' : (type === 'error' ? 'bg-rose-500' : 'bg-gray-800');
 				toast.className = `flex items-center px-5 py-3 rounded-full shadow-lg text-white text-sm font-bold transition-all duration-300 transform -translate-y-4 opacity-0 ${bgClass}`;
 				const textSpan = document.createElement('span');
 				textSpan.textContent = message;
@@ -510,7 +528,7 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
 						window.allNotis = data.notifications;
 						renderNotiList(window.allNotis);
 					}
-				} catch (e) {}
+				} catch {}
 			}
 
 			if (window.IS_LOGGED_IN) {
@@ -550,7 +568,7 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
 						updateNotiBadge(0);
 						if (window.showToast) window.showToast(t_noti_all_marked, 'success');
 					}
-				} catch (e) {}
+				} catch {}
 			});
 
 			window.showDetail = async function(id) {
@@ -571,7 +589,7 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
 							headers: { 'Content-Type': 'application/json' },
 							body: JSON.stringify({ id })
 						});
-					} catch (e) {}
+					} catch {}
 				}
 			};
 
@@ -707,7 +725,7 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
             const msg = window.__toast_email_copied || 'Email copied: ';
             window.showToast(`${msg}${email}`, 'success');
           }
-        } catch (e) {
+        } catch {
           if (window.showToast) {
             window.showToast(email, 'info');
           }

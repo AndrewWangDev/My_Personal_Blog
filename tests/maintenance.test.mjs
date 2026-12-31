@@ -51,6 +51,8 @@ function legacyDatabase(t, namedId) {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE SET NULL);
     CREATE TABLE news(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, author TEXT DEFAULT 'Andrew Wang',
       thumbnail_url TEXT, cover_url TEXT, content TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+    INSERT INTO settings(key, value) VALUES ('max_user_complaints_daily', '5'), ('max_total_complaints_daily', '100');
     CREATE TABLE email_logs(${namedId ? 'id INTEGER PRIMARY KEY AUTOINCREMENT,' : ''}
       email TEXT NOT NULL, domain TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
     INSERT INTO email_logs(rowid,email,domain) VALUES
@@ -101,6 +103,19 @@ for (const namedId of [false, true]) {
       assert.ok(complaint.retention_until);
       assert.equal(complaint.details, 'Body');
       assert.equal(complaint.result, 'Notes');
+      const settingsRows = Object.fromEntries(
+        restored.prepare('SELECT key, value FROM settings').all().map(r => [r.key, r.value]),
+      );
+      assert.equal(settingsRows.show_guestbook_nav, '0');
+      assert.equal(settingsRows.max_user_complaints_daily, '5');
+      assert.equal(settingsRows.max_total_complaints_daily, '100');
+      // Re-running 0006 must not overwrite an enabled toggle
+      restored.exec("UPDATE settings SET value = '1' WHERE key = 'show_guestbook_nav'");
+      restored.exec(read('migrations/0006_guestbook_nav_setting.sql'));
+      assert.equal(
+        restored.prepare("SELECT value FROM settings WHERE key = 'show_guestbook_nav'").get().value,
+        '1',
+      );
     } finally {
       restored.close();
     }

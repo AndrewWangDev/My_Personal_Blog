@@ -2,13 +2,25 @@
 import Layout from '../../layouts/Layout.astro';
 import { env } from "cloudflare:workers";
 
-import { getLangFromRequest } from '../../utils/lang';
+import { formatMessage, getLangFromRequest, getLocaleForLang } from '../../utils/lang';
 import { ui, defaultLang } from '../../i18n/ui';
 
 const lang = getLangFromRequest(Astro);
 const t = ui[lang as keyof typeof ui] || ui[defaultLang];
+const locale = getLocaleForLang(lang);
 
-let resourcesList: any[] = [];
+interface ResourceListItem {
+  id: number;
+  name: string;
+  author: string | null;
+  logo_url: string | null;
+  summary: string;
+  tags: string | null;
+  created_at: string;
+  likes_count: number | null;
+}
+
+let resourcesList: ResourceListItem[] = [];
 try {
   const db = env.DB;
   if (db) {
@@ -17,7 +29,7 @@ try {
         (SELECT COUNT(*) FROM interactions i WHERE i.target_type = 'resource_like' AND i.target_id = 'res_' || r.id) as likes_count
       FROM resources r 
       ORDER BY created_at DESC
-    `).all();
+    `).all<ResourceListItem>();
     resourcesList = result.results || [];
   }
 } catch(e) {
@@ -48,7 +60,7 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
         <input 
           type="text" 
           id="res-search-input" 
-          aria-label="Search Resources"
+          aria-label={t['res.search_placeholder']}
           placeholder={t['res.search_placeholder']} 
           class="w-full pl-14 pr-8 py-5 bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 rounded-[2.2rem] shadow-sm focus:ring-4 focus:ring-blue-500/10 text-gray-900 dark:text-slate-100 text-sm font-bold transition-all outline-none"
         />
@@ -56,29 +68,29 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
 
       <!-- Custom Sort Dropdown -->
       <div class="relative w-full lg:w-72" id="res-sort-dropdown">
-        <button type="button" id="sort-trigger" aria-label="Sort Menu" class="w-full flex items-center justify-between px-7 py-5 bg-white dark:bg-slate-900 rounded-[2.2rem] shadow-sm border border-gray-100 dark:border-slate-800 text-sm font-bold text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-4 focus:ring-blue-500/10 transition-all hover:border-blue-100 dark:hover:border-blue-900 group">
-          <div class="flex items-center">
-            <span class="text-gray-400 dark:text-slate-500 mr-3 font-bold">{t['res.sort_by']}</span>
-            <span id="selected-sort-label" class="font-normal text-gray-900 dark:text-slate-300">{t['res.sort.latest']}</span>
+        <button type="button" id="sort-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label={t['res.sort_by']} class="w-full flex items-center justify-between px-7 py-5 bg-white dark:bg-slate-900 rounded-[2.2rem] shadow-sm border border-gray-100 dark:border-slate-800 text-sm font-bold text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-4 focus:ring-blue-500/10 transition-all hover:border-blue-100 dark:hover:border-blue-900 group">
+          <div class="flex items-center min-w-0">
+            <span class="text-gray-400 dark:text-slate-500 mr-3 font-bold whitespace-nowrap">{t['res.sort_by']}</span>
+            <span id="selected-sort-label" class="font-normal text-gray-900 dark:text-slate-300 truncate">{t['res.sort.latest']}</span>
           </div>
-          <svg class="w-5 h-5 text-blue-500 group-hover:translate-y-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
+          <svg class="w-5 h-5 text-blue-500 flex-shrink-0 group-hover:translate-y-0.5 transition-transform" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
         </button>
         
         <div id="sort-menu" class="absolute z-[100] mt-3 w-full bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl border border-gray-100 dark:border-slate-800 overflow-hidden hidden opacity-0 translate-y-2 transition-all duration-300">
           <div class="p-2 space-y-1">
-            <button aria-label="Sort by Latest" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="time-desc">
+            <button type="button" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="time-desc">
               <span>{t['res.sort.latest']}</span>
               <div class="w-1.5 h-1.5 rounded-full bg-blue-500 opacity-0 group-hover:opacity-100"></div>
             </button>
-            <button aria-label="Sort by Oldest" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="time-asc">
+            <button type="button" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="time-asc">
               <span>{t['res.sort.oldest']}</span>
               <div class="w-1.5 h-1.5 rounded-full bg-blue-500 opacity-0 group-hover:opacity-100"></div>
             </button>
-            <button aria-label="Sort by Likes Descending" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="likes-desc">
+            <button type="button" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="likes-desc">
               <span>{t['res.sort.likes_desc']}</span>
               <div class="w-1.5 h-1.5 rounded-full bg-blue-500 opacity-0 group-hover:opacity-100"></div>
             </button>
-            <button aria-label="Sort by Likes Ascending" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="likes-asc">
+            <button type="button" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="likes-asc">
               <span>{t['res.sort.likes_asc']}</span>
               <div class="w-1.5 h-1.5 rounded-full bg-blue-500 opacity-0 group-hover:opacity-100"></div>
             </button>
@@ -88,7 +100,7 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
     </div>
 
 		<div id="res-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-			{resourcesList.map((res: any) => {
+			{resourcesList.map((res: ResourceListItem) => {
 				const tags = (() => {
 					try { return JSON.parse(res.tags || '[]'); } 
 					catch { return []; }
@@ -103,14 +115,14 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
             data-likes={res.likes_count || 0}
             data-time={new Date(res.created_at).getTime()}
           >
-            <a href={`/resources/${res.id}`} aria-label={`Go to ${res.name}`} class="absolute inset-0 z-0"></a>
+            <a href={`/resources/${res.id}`} aria-label={formatMessage(t['res.card_link'], { name: res.name })} class="absolute inset-0 z-0 rounded-[2.5rem] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/50 focus-visible:ring-inset"></a>
             
 						<div class="flex items-center space-x-5 mb-6 relative z-10 pointer-events-none">
 							<div class="w-20 h-20 rounded-3xl overflow-hidden bg-gradient-to-br from-gray-50 to-gray-100 dark:from-slate-800 dark:to-slate-700 shadow-inner flex-shrink-0 flex items-center justify-center border border-gray-100 dark:border-slate-700 group-hover:scale-105 transition-transform duration-500">
 								{res.logo_url ? (
-									<img src={res.logo_url} alt="Resource Logo" class="w-full h-full object-cover" />
+									<img src={res.logo_url} alt="" class="w-full h-full object-cover" />
 								) : (
-									<span class="text-3xl font-black text-gray-200 dark:text-slate-600 tracking-tighter">{res.name.substring(0, 2).toUpperCase()}</span>
+									<span class="text-3xl font-black text-gray-200 dark:text-slate-600 tracking-tighter" aria-hidden="true">{res.name.substring(0, 2).toUpperCase()}</span>
 								)}
 							</div>
 							<div class="flex-1 min-w-0">
@@ -134,8 +146,8 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
 						<div class="mt-auto flex items-center justify-between relative z-10 pointer-events-none pt-5 border-t border-gray-50 dark:border-slate-800">
 							<div class="flex items-center space-x-4">
                 <span class="flex items-center text-[11px] font-bold text-gray-400 dark:text-slate-500">
-                  <svg class="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                  {new Date(res.created_at).toLocaleDateString('zh-CN')}
+                  <svg class="w-3.5 h-3.5 mr-1.5" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                  {new Date(res.created_at).toLocaleDateString(locale)}
                 </span>
                 <span class="flex items-center text-[11px] font-bold text-gray-400 dark:text-slate-500">
                   <svg class="w-3.5 h-3.5 mr-1.5 text-red-400 dark:text-red-500" fill="currentColor" viewBox="0 0 20 20"><path d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z"></path></svg>
@@ -189,7 +201,7 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
       const query = rSearchInput.value.toLowerCase().trim();
 
       // Filter
-      let visibleCards = resCards.filter(card => {
+      const visibleCards = resCards.filter(card => {
         const name = card.dataset.name;
         const author = card.dataset.author;
         const tags = card.dataset.tags;
@@ -226,6 +238,7 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
       const isHidden = sortMenu.classList.contains('hidden');
       if(isHidden) {
         sortMenu.classList.remove('hidden');
+        sortTrigger.setAttribute('aria-expanded', 'true');
         requestAnimationFrame(() => {
           sortMenu.classList.remove('opacity-0', 'translate-y-2');
         });
@@ -235,6 +248,7 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
     });
 
     function closeMenu() {
+      sortTrigger.setAttribute('aria-expanded', 'false');
       sortMenu.classList.add('opacity-0', 'translate-y-2');
       setTimeout(() => sortMenu.classList.add('hidden'), 300);
     }

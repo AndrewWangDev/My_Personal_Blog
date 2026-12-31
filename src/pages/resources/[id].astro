@@ -5,7 +5,7 @@ import CommentSection from '../../components/CommentSection.astro';
 import { env } from "cloudflare:workers";
 import { renderSafeMarkdown } from '../../utils/markdown';
 import { isSafeUrl } from '../../utils/validation';
-import { getLangFromRequest } from '../../utils/lang';
+import { getLangFromRequest, getLocaleForLang } from '../../utils/lang';
 import { ui, defaultLang } from '../../i18n/ui';
 
 const { id } = Astro.params;
@@ -34,17 +34,16 @@ const tags = (() => {
 
 const lang = getLangFromRequest(Astro);
 const t = ui[lang as keyof typeof ui] || ui[defaultLang];
+const locale = getLocaleForLang(lang);
 
 const safeGithubUrl = isSafeUrl(resource.github_url);
 const safeDownloadUrl = isSafeUrl(resource.download_url);
+const hasActionLinks = Boolean(safeGithubUrl || safeDownloadUrl);
 
 let htmlContent = '';
 if (resource.details) {
   htmlContent = await renderSafeMarkdown(resource.details);
 }
-
-// 读取登录状态
-const isLoggedIn = Astro.cookies.has('user_session');
 
 ---
 
@@ -55,34 +54,34 @@ const isLoggedIn = Astro.cookies.has('user_session');
 			<!-- Logo Box -->
 			<div class="w-32 h-32 md:w-40 md:h-40 flex-shrink-0 bg-white dark:bg-slate-900 rounded-[2rem] shadow-xl border border-gray-100 dark:border-slate-800 flex items-center justify-center overflow-hidden self-center md:self-start">
 				{resource.logo_url ? (
-					<img src={resource.logo_url} alt="Resource Logo" class="w-full h-full object-cover" />
+					<img src={resource.logo_url} alt="" class="w-full h-full object-cover" />
 				) : (
-					<span class="text-6xl font-black text-gray-200 dark:text-slate-700 tracking-tighter">{resource.name.substring(0, 2).toUpperCase()}</span>
+					<span class="text-6xl font-black text-gray-200 dark:text-slate-700 tracking-tighter" aria-hidden="true">{resource.name.substring(0, 2).toUpperCase()}</span>
 				)}
 			</div>
 
 			<!-- Info -->
-			<div class="flex-1 flex flex-col justify-center text-center md:text-left">
-				<h1 class="text-4xl md:text-5xl font-extrabold text-gray-900 dark:text-slate-100 tracking-tight mb-2">{resource.name}</h1>
+			<div class="flex-1 flex flex-col justify-center text-center md:text-left min-w-0">
+				<h1 class="text-4xl md:text-5xl font-extrabold text-gray-900 dark:text-slate-100 tracking-tight mb-2 break-words">{resource.name}</h1>
 				<p class="text-[13px] text-gray-400 dark:text-slate-500 font-medium mb-2">{t['res.author']}：{resource.author || 'Andrew Wang'}</p>
-				<p class="text-gray-500 dark:text-slate-400 mb-6">{resource.summary}</p>
+				<p class="text-gray-500 dark:text-slate-400 mb-6 break-words">{resource.summary}</p>
 				
-				<div class="flex flex-col sm:flex-row items-center gap-4 justify-center md:justify-start">
-					<div class="flex flex-wrap gap-4">
-						{safeGithubUrl && (
-							<a href={safeGithubUrl} target="_blank" rel="noopener noreferrer" class="bg-gray-900 dark:bg-slate-700 hover:bg-black dark:hover:bg-slate-600 text-white px-8 py-3.5 rounded-2xl font-bold transition shadow-lg active:scale-95 flex items-center gap-2">
-								<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.041-1.416-4.041-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
-								{t['res.github']}
+				{hasActionLinks && (
+					<div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 sm:gap-4 justify-center md:justify-start">
+						{safeDownloadUrl && (
+							<a href={safeDownloadUrl} target="_blank" rel="noopener noreferrer" class="bg-blue-600 dark:bg-blue-500 hover:bg-blue-700 dark:hover:bg-blue-600 text-white px-6 sm:px-8 py-3.5 rounded-2xl font-bold transition shadow-lg shadow-blue-500/20 active:scale-95 inline-flex items-center justify-center gap-2 text-center leading-snug break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900">
+								<svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+								<span>{t['res.download']}</span>
 							</a>
 						)}
-						{safeDownloadUrl && (
-							<a href={safeDownloadUrl} target="_blank" rel="noopener noreferrer" class="bg-blue-600 dark:bg-blue-500 hover:bg-blue-700 dark:hover:bg-blue-600 text-white px-8 py-3.5 rounded-2xl font-bold transition shadow-lg shadow-blue-500/20 active:scale-95 flex items-center gap-2">
-								<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-								{t['res.download']}
+						{safeGithubUrl && (
+							<a href={safeGithubUrl} target="_blank" rel="noopener noreferrer" class="bg-gray-900 dark:bg-slate-700 hover:bg-black dark:hover:bg-slate-600 text-white px-6 sm:px-8 py-3.5 rounded-2xl font-bold transition shadow-lg active:scale-95 inline-flex items-center justify-center gap-2 text-center leading-snug break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900">
+								<svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.041-1.416-4.041-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+								<span>{t['res.github']}</span>
 							</a>
 						)}
 					</div>
-				</div>
+				)}
 			</div>
 		</div>
 
@@ -100,7 +99,7 @@ const isLoggedIn = Astro.cookies.has('user_session');
 			</div>
 			<div class="flex items-center space-x-4">
 				<div class="text-sm text-gray-400 dark:text-slate-500 font-medium">
-					{t['blog.published_at']} {new Date(resource.created_at ?? 0).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+					{t['blog.published_at']} {new Date(resource.created_at ?? 0).toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' })}
 				</div>
 				<button type="button" aria-label={t['complaint.btn']} data-complaint-type="resource" data-complaint-id={id} class="flex items-center space-x-1.5 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 transition-all bg-gray-50 dark:bg-slate-800 px-3 py-1 text-xs rounded-lg shadow-sm border border-gray-100 dark:border-slate-700 font-medium" title={t['complaint.btn']}>
 					<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
@@ -112,7 +111,7 @@ const isLoggedIn = Astro.cookies.has('user_session');
 		<!-- Cover Image (Optional Carousel placeholder) -->
 		{resource.cover_image_url && (
 			<div class="mb-12 rounded-[2rem] overflow-hidden shadow-2xl border border-gray-100 dark:border-slate-800 bg-gray-50 dark:bg-slate-800 aspect-video flex items-center justify-center">
-				<img src={resource.cover_image_url} alt="Resource Cover" class="w-full h-full object-cover" />
+				<img src={resource.cover_image_url} alt="" class="w-full h-full object-cover" />
 			</div>
 		)}
 
@@ -142,7 +141,8 @@ const isLoggedIn = Astro.cookies.has('user_session');
 		msgLikeSuccess: t['comments.like_success'],
 		msgLikeCancel: t['comments.like_cancel'],
 		msgBookmarkSuccess: t['comments.bookmark_success'],
-		msgBookmarkCancel: t['comments.bookmark_cancel']
+		msgBookmarkCancel: t['comments.bookmark_cancel'],
+		msgLoginFirst: t['comments.login_first']
 	}}>
 		document.addEventListener('DOMContentLoaded', () => {
 			const postId = document.getElementById('like-btn').dataset.postId;
@@ -181,7 +181,7 @@ const isLoggedIn = Astro.cookies.has('user_session');
 				}
 			}
 			
-			async function toggleInteraction(type, btnId) {
+			async function toggleInteraction(type) {
 				if(isSubmitting) return;
 				isSubmitting = true;
 				try {
@@ -192,7 +192,7 @@ const isLoggedIn = Astro.cookies.has('user_session');
 					});
 					const data = await res.json();
 					if(!data.success && data.error === '请先登录') {
-						if(window.showToast) window.showToast('请先登录后再操作', 'error');
+						if(window.showToast) window.showToast(msgLoginFirst, 'error');
 						setTimeout(() => window.location.href = '/login', 1000);
 						return;
 					}
@@ -208,8 +208,8 @@ const isLoggedIn = Astro.cookies.has('user_session');
 				}
 			}
 
-			document.getElementById('like-btn').addEventListener('click', () => toggleInteraction('resource_like', 'like-btn'));
-			document.getElementById('bookmark-btn').addEventListener('click', () => toggleInteraction('resource_bookmark', 'bookmark-btn'));
+			document.getElementById('like-btn').addEventListener('click', () => toggleInteraction('resource_like'));
+			document.getElementById('bookmark-btn').addEventListener('click', () => toggleInteraction('resource_bookmark'));
 			
 			loadInteractions();
 		});
