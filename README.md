@@ -29,7 +29,7 @@ npx wrangler d1 execute DB --local --config wrangler.json --file=docs/d1-baselin
 npx wrangler d1 migrations list DB --local --config wrangler.json
 ```
 
-Expect **No migrations to apply**. The schema includes the first six migrations. The second SQL file records that baseline for Wrangler. If any of those migrations appear as pending, [check the database](docs/d1.md#verify-the-database) before proceeding.
+Expect **No migrations to apply**. The schema includes the first seven migrations. The second SQL file records that baseline for Wrangler. If any of those migrations appear as pending, [check the database](docs/d1.md#verify-the-database) before proceeding.
 
 ```sh
 npm run dev

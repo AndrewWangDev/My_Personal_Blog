@@ -1,5 +1,5 @@
 -- Run once, immediately after schema.sql on an empty D1 database.
--- The snapshot includes the effects of these migrations through 0006.
+-- The snapshot includes the effects of these migrations through 0007.
 -- Existing installations must follow the upgrade procedure in d1.md.
 CREATE TABLE IF NOT EXISTS d1_migrations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -13,7 +13,8 @@ WITH snapshot(name) AS (
            ('0003_session_revocations.sql'),
            ('0004_data_retention.sql'),
            ('0005_email_logs_legacy_id.sql'),
-           ('0006_guestbook_nav_setting.sql')
+           ('0006_guestbook_nav_setting.sql'),
+           ('0007_settings_updated_at.sql')
 )
 INSERT INTO d1_migrations (name)
 SELECT name FROM snapshot
@@ -39,6 +40,7 @@ WHERE NOT EXISTS (SELECT 1 FROM d1_migrations)
   AND EXISTS (SELECT 1 FROM settings WHERE key = 'max_user_complaints_daily' AND value = '5')
   AND EXISTS (SELECT 1 FROM settings WHERE key = 'max_total_complaints_daily' AND value = '100')
   AND EXISTS (SELECT 1 FROM settings WHERE key = 'show_guestbook_nav' AND value = '0')
+  AND EXISTS (SELECT 1 FROM pragma_table_info('settings') WHERE name = 'updated_at')
   AND EXISTS (SELECT 1 FROM pragma_table_info('email_logs') WHERE name = 'id' AND pk = 1)
   AND EXISTS (SELECT 1 FROM pragma_table_info('complaints') WHERE name = 'retention_until')
   AND EXISTS (SELECT 1 FROM pragma_index_list('news') WHERE name = 'idx_news_source_url' AND [unique] = 1)
