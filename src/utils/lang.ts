@@ -1,7 +1,8 @@
 import { ui, defaultLang } from '../i18n/ui';
 import type { AstroGlobal } from 'astro';
+export { LANG_LOCALES, getLocaleForLang, formatMessage } from './i18n-helpers';
 
-export function getLangFromRequest(Astro: AstroGlobal | any): string {
+export function getLangFromRequest(Astro: AstroGlobal | { cookies: { get: (k: string) => { value?: string } | undefined }; request: Request }): string {
   // 1. Try Cookie
   const cookieLang = Astro.cookies.get('lang')?.value;
   if (cookieLang) return cookieLang;
@@ -22,14 +23,15 @@ export function getLangFromRequest(Astro: AstroGlobal | any): string {
 }
 
 export function getTranslations(lang: string) {
-  const target = (ui as any)[lang] || ui[defaultLang];
-  const fallback = ui[defaultLang];
+  const uiMap = ui as Record<string, Record<string, string>>;
+  const target = uiMap[lang] || uiMap[defaultLang];
+  const fallback = uiMap[defaultLang];
   return new Proxy(target, {
     get(obj, prop: string) {
       if (prop in obj && obj[prop] !== undefined && obj[prop] !== '') {
         return obj[prop];
       }
-      return (fallback as any)[prop] ?? prop;
+      return fallback[prop] ?? prop;
     }
   });
 }

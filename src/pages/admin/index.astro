@@ -84,7 +84,7 @@ const adminI18n = JSON.stringify({
               tTgt.classList.remove('text-gray-600', 'hover:bg-gray-50', 'dark:text-slate-400', 'dark:hover:bg-slate-800', 'font-medium');
             }
           }
-        } catch(e) {}
+        } catch {}
       })();
     </script>
 
@@ -312,7 +312,7 @@ const adminI18n = JSON.stringify({
           const res = await fetch('/api/admin/users');
           const data = await res.json();
           if(data.success) usersList = data.users;
-        } catch(e) {}
+        } catch {}
         return usersList;
       }
 
@@ -364,7 +364,7 @@ const adminI18n = JSON.stringify({
           restrictions: { btn: tabRestrictions, title: i18n['admin.title_restrictions'], sub: i18n['admin.sub_restrictions'], create: i18n['admin.create_restriction'], showCreate: true,
             headers: `<th class="px-6 py-4 text-left font-semibold text-gray-600">${i18n['admin.col_email']}</th><th class="px-6 py-4 text-left font-semibold text-gray-600">${i18n['admin.col_expires_at']}</th><th class="px-6 py-4 text-left font-semibold text-gray-600">${i18n['admin.col_status']}</th><th class="px-6 py-4 text-right font-semibold text-gray-600" colspan="2">${i18n['admin.col_actions']}</th>` },
           settings: { btn: tabSettings, title: i18n['admin.title_settings'], sub: i18n['admin.sub_settings'], create: '', showCreate: false,
-            headers: `<th class="px-6 py-4 text-left font-semibold text-gray-600">${i18n['admin.col_setting_name']}</th><th class="px-6 py-4 text-left font-semibold text-gray-600">${i18n['admin.col_current_value']}</th><th class="px-6 py-4 text-right font-semibold text-gray-600">${i18n['admin.col_actions']}</th>` },
+            headers: `<th class="px-6 py-4 text-left font-semibold text-gray-600">${i18n['admin.col_setting_key']}</th><th class="px-6 py-4 text-left font-semibold text-gray-600">${i18n['admin.col_setting_value']}</th><th class="px-6 py-4 text-right font-semibold text-gray-600">${i18n['admin.col_actions']}</th>` },
           complaints: { btn: tabComplaints, title: i18n['admin.title_complaints'], sub: i18n['admin.sub_complaints'], create: '', showCreate: false,
             headers: `<th class="px-6 py-4 text-left font-semibold text-gray-600">${i18n['admin.col_complaint_content']}</th><th class="px-6 py-4 text-left font-semibold text-gray-600">${i18n['admin.col_reporter']}</th><th class="px-6 py-4 text-left font-semibold text-gray-600">${i18n['admin.col_status']}</th><th class="px-6 py-4 text-right font-semibold text-gray-600">${i18n['admin.col_actions']}</th>` }
         };
@@ -471,7 +471,7 @@ const adminI18n = JSON.stringify({
           } else if (currentTab === 'showcase') {
             html += `<tr class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
               <td class="px-6 py-4 text-gray-500 dark:text-slate-400 font-mono text-xs">#${item.id}</td>
-              <td class="px-6 py-4"><img src="${escapeHtml(item.image_url)}" alt="Admin Resource Thumbnail" class="w-20 h-10 object-cover rounded shadow-sm border border-gray-100"></td>
+              <td class="px-6 py-4"><img src="${escapeHtml(item.image_url)}" alt="" class="w-20 h-10 object-cover rounded shadow-sm border border-gray-100"></td>
               <td class="px-6 py-4 text-gray-600 dark:text-slate-300 text-sm truncate max-w-[150px]">${escapeHtml(item.link_url)}</td>
               <td class="px-6 py-4 text-black dark:text-white font-bold text-sm">${item.display_order}</td>
               <td class="px-6 py-4 text-right text-sm font-medium whitespace-nowrap">
@@ -480,6 +480,7 @@ const adminI18n = JSON.stringify({
               </td></tr>`;
           } else if (currentTab === 'settings') {
             const labels = {
+              show_guestbook_nav: i18n['admin.setting_show_guestbook_nav'],
               email_monthly_limit: i18n['admin.setting_monthly_limit'],
               email_daily_limit: i18n['admin.setting_daily_limit'],
               email_hourly_limit: i18n['admin.setting_hourly_limit'],
@@ -491,12 +492,40 @@ const adminI18n = JSON.stringify({
             const settingLabel = escapeHtml(labels[item.key] || item.key);
             const settingKey = escapeHtml(item.key);
             const settingValue = escapeHtml(item.value);
-            html += `<tr class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
-              <td class="px-6 py-4 font-bold text-black dark:text-white text-sm">${settingLabel}</td>
-              <td class="px-6 py-4 text-gray-600 dark:text-slate-300 font-mono text-sm">${settingValue}</td>
-              <td class="px-6 py-4 text-right text-sm font-medium whitespace-nowrap">
-                <button class="btn-edit-setting text-blue-600 hover:text-blue-900" data-key="${settingKey}" data-value="${settingValue}" data-label="${settingLabel}">${i18n['admin.btn_modify']}</button>
-              </td></tr>`;
+            if (item.key === 'show_guestbook_nav') {
+              const isChecked = String(item.value) === '1';
+              html += `<tr class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
+                <td class="px-6 py-4 font-bold text-black dark:text-white text-sm">
+                  <label for="setting-toggle-${settingKey}" class="cursor-pointer">${settingLabel}</label>
+                </td>
+                <td class="px-6 py-4 text-gray-600 dark:text-slate-300 font-mono text-sm">
+                  <span id="setting-value-${settingKey}">${isChecked ? '1' : '0'}</span>
+                </td>
+                <td class="px-6 py-4 text-right text-sm font-medium whitespace-nowrap">
+                  <button
+                    type="button"
+                    id="setting-toggle-${settingKey}"
+                    role="switch"
+                    aria-checked="${isChecked ? 'true' : 'false'}"
+                    aria-label="${settingLabel}"
+                    data-key="${settingKey}"
+                    data-value="${isChecked ? '1' : '0'}"
+                    class="btn-toggle-setting relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed ${isChecked ? 'bg-blue-600' : 'bg-gray-200 dark:bg-slate-700'}"
+                  >
+                    <span
+                      aria-hidden="true"
+                      class="setting-toggle-thumb pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${isChecked ? 'translate-x-5' : 'translate-x-0'}"
+                    ></span>
+                  </button>
+                </td></tr>`;
+            } else {
+              html += `<tr class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
+                <td class="px-6 py-4 font-bold text-black dark:text-white text-sm">${settingLabel}</td>
+                <td class="px-6 py-4 text-gray-600 dark:text-slate-300 font-mono text-sm">${settingValue}</td>
+                <td class="px-6 py-4 text-right text-sm font-medium whitespace-nowrap">
+                  <button class="btn-edit-setting text-blue-600 hover:text-blue-900" data-key="${settingKey}" data-value="${settingValue}" data-label="${settingLabel}">${i18n['admin.btn_modify']}</button>
+                </td></tr>`;
+            }
           } else if (currentTab === 'complaints') {
             const reasonMap = {
               r1: 'Copyright Infringement / DMCA Violation',
@@ -605,7 +634,7 @@ const adminI18n = JSON.stringify({
                 const data = await res.json();
                 if(data.success) { if(window.showToast) window.showToast(i18n['admin.msg_success'], 'success'); loadData(); }
                 else { if(window.showToast) window.showToast(data.error || i18n['admin.msg_failed'], 'error'); }
-              } catch(err) { if(window.showToast) window.showToast(i18n['admin.msg_network_error'], 'error'); }
+              } catch { if(window.showToast) window.showToast(i18n['admin.msg_network_error'], 'error'); }
             }
           });
         });
@@ -645,7 +674,63 @@ const adminI18n = JSON.stringify({
                 const data = await res.json();
                 if(data.success) { if(window.showToast) window.showToast(i18n['admin.msg_restriction_removed'], 'success'); loadData(); }
                 else { if(window.showToast) window.showToast(data.error || i18n['admin.msg_failed'], 'error'); }
-              } catch(err) { if(window.showToast) window.showToast(i18n['admin.msg_network_error'], 'error'); }
+              } catch { if(window.showToast) window.showToast(i18n['admin.msg_network_error'], 'error'); }
+            }
+          });
+        });
+
+        // Settings boolean toggle
+        document.querySelectorAll('.btn-toggle-setting').forEach(btn => {
+          const applySwitchVisual = (el, val) => {
+            const enabled = val === '1';
+            el.setAttribute('aria-checked', enabled ? 'true' : 'false');
+            el.setAttribute('data-value', enabled ? '1' : '0');
+            el.classList.toggle('bg-blue-600', enabled);
+            el.classList.toggle('bg-gray-200', !enabled);
+            el.classList.toggle('dark:bg-slate-700', !enabled);
+            const thumb = el.querySelector('.setting-toggle-thumb');
+            if (thumb) {
+              thumb.classList.toggle('translate-x-5', enabled);
+              thumb.classList.toggle('translate-x-0', !enabled);
+            }
+            const valueEl = document.getElementById('setting-value-' + el.getAttribute('data-key'));
+            if (valueEl) valueEl.textContent = enabled ? '1' : '0';
+          };
+
+          btn.addEventListener('click', async (e) => {
+            const el = e.currentTarget;
+            if (el.disabled || el.dataset.saving === '1') return;
+            const key = el.getAttribute('data-key');
+            const prevValue = el.getAttribute('data-value') === '1' ? '1' : '0';
+            const nextValue = prevValue === '1' ? '0' : '1';
+
+            el.dataset.saving = '1';
+            el.disabled = true;
+            el.setAttribute('aria-busy', 'true');
+            applySwitchVisual(el, nextValue);
+
+            try {
+              const res = await fetch('/api/admin/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ settings: { [key]: nextValue } })
+              });
+              const d = await res.json().catch(() => ({}));
+              if (res.ok && d.success) {
+                const entry = currentData.find(item => item.key === key);
+                if (entry) entry.value = nextValue;
+                if (window.showToast) window.showToast(i18n['admin.msg_settings_updated'], 'success');
+              } else {
+                applySwitchVisual(el, prevValue);
+                if (window.showToast) window.showToast(d.error || i18n['admin.msg_update_failed'], 'error');
+              }
+            } catch {
+              applySwitchVisual(el, prevValue);
+              if (window.showToast) window.showToast(i18n['admin.msg_network_error'], 'error');
+            } finally {
+              delete el.dataset.saving;
+              el.disabled = false;
+              el.removeAttribute('aria-busy');
             }
           });
         });
@@ -989,7 +1074,7 @@ const adminI18n = JSON.stringify({
         
         if(currentTab === 'resources' && payload.tags) {
           try { JSON.parse(payload.tags); } 
-          catch(err) {
+          catch {
             if(window.showToast) window.showToast(i18n['admin.msg_invalid_tags'], 'error');
             btnSubmit.disabled = false;
             btnSubmit.textContent = i18n['admin.btn_save'];
@@ -1048,7 +1133,7 @@ const adminI18n = JSON.stringify({
           } else {
             if(window.showToast) window.showToast(data.error || i18n['admin.msg_save_failed'], 'error');
           }
-        } catch(err) {
+        } catch {
           if(window.showToast) window.showToast(i18n['admin.msg_network_error'], 'error');
         } finally {
           btnSubmit.disabled = false;

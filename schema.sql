@@ -150,9 +150,10 @@ CREATE TABLE IF NOT EXISTS complaints (
 CREATE INDEX IF NOT EXISTS idx_complaints_retention ON complaints(retention_until)
     WHERE details <> '' OR result IS NOT NULL;
 
--- 预设默认的系统投诉上限 (如果不存在则插入)
+-- 预设默认的系统配置 (如果不存在则插入)
 INSERT OR IGNORE INTO settings (key, value) VALUES ('max_user_complaints_daily', '5');
 INSERT OR IGNORE INTO settings (key, value) VALUES ('max_total_complaints_daily', '100');
+INSERT OR IGNORE INTO settings (key, value) VALUES ('show_guestbook_nav', '0');
 
 -- 11. Passkey 通行密钥表
 CREATE TABLE IF NOT EXISTS user_passkeys (

@@ -1,25 +1,58 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { env } from "cloudflare:workers";
-import { getLangFromRequest } from '../utils/lang';
+import { formatMessage, getLangFromRequest, getLocaleForLang } from '../utils/lang';
 import { ui, defaultLang } from '../i18n/ui';
+import { isSafeUrl } from '../utils/validation';
+import {
+  getShowcaseLayoutMode,
+  isExternalHref,
+  selectFeaturedPosts,
+  type HomePostSummary,
+  type ShowcaseItem,
+} from '../utils/home';
 
 const lang = getLangFromRequest(Astro);
 const t = ui[lang as keyof typeof ui] || ui[defaultLang];
+const locale = getLocaleForLang(lang);
 
-let posts: any[] = [];
-let showcase: any[] = [];
+let posts: HomePostSummary[] = [];
+let showcase: ShowcaseItem[] = [];
 try {
   const db = env.DB;
   if (db) {
-    const postsResult = await db.prepare('SELECT id, title, author, summary, thumbnail_url, created_at FROM blog_posts ORDER BY created_at DESC').all();
+    const postsResult = await db.prepare('SELECT id, title, author, summary, thumbnail_url, created_at FROM blog_posts ORDER BY created_at DESC').all<HomePostSummary>();
     posts = postsResult.results || [];
     
-    const showcaseResult = await db.prepare('SELECT * FROM showcase ORDER BY display_order ASC, created_at DESC LIMIT 5').all();
+    const showcaseResult = await db.prepare('SELECT * FROM showcase ORDER BY display_order ASC, created_at DESC LIMIT 5').all<ShowcaseItem>();
     showcase = showcaseResult.results || [];
   }
 } catch(e) {
   console.error("Failed to load home page data", e);
+}
+
+const showcaseMode = getShowcaseLayoutMode(showcase.length);
+const selectedPosts = selectFeaturedPosts(posts);
+
+function getShowcaseAriaLabel(item: ShowcaseItem, index: number, total: number, actionLabel: string): string {
+  const title = typeof item.title === 'string' ? item.title.trim() : '';
+  if (title) {
+    return `${actionLabel}: ${title}`;
+  }
+  return formatMessage(t['home.showcase_link'], { index: index + 1, total });
+}
+
+function getLinkAttrs(rawUrl: string) {
+  const href = isSafeUrl(rawUrl);
+  if (!href) return null;
+  return isExternalHref(href)
+    ? { href, target: '_blank' as const, rel: 'noopener noreferrer' }
+    : { href };
+}
+
+function formatPostDate(dateStr: string): string {
+  const date = new Date(dateStr);
+  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
 }
 ---
 
@@ -27,39 +60,163 @@ try {
   title={`Andrew Wang Dev | ${t['seo.home.title']}`} 
   description={t['seo.home.desc']}
 >
-  {showcase.length > 0 && (
-    <section class="mb-12">
-      <div class="flex flex-col md:flex-row gap-4 h-auto md:h-[320px]">
-        {/* Left Side: Hero Item (1/2 width) */}
-        {showcase.length > 0 && (
-          <a href={showcase[0].link_url} target="_blank" rel="noopener noreferrer" aria-label={showcase[0].title ? `${t['home.read_more']}: ${showcase[0].title}` : t['home.try_now']} class="group relative overflow-hidden rounded-3xl shadow-sm hover:shadow-2xl transition-all duration-500 border border-white/10 md:w-1/2 h-[200px] md:h-full flex-shrink-0 block">
-            <img src={showcase[0].image_url} alt="Showcase Hero" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" fetchpriority="high" decoding="async" />
-            <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>
-            <div class="absolute bottom-6 right-6">
-              <span class="inline-flex items-center space-x-2 bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 text-white px-5 py-2.5 rounded-full text-sm font-bold transition-all shadow-lg group-hover:-translate-y-1 group-hover:shadow-xl group-hover:bg-blue-600/80 group-hover:border-blue-500/50">
-                <span>{t['home.try_now']}</span>
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
-              </span>
+  {showcaseMode === 'dual' && (
+    <section class="mb-12" data-showcase-mode="dual">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {showcase.map((item, idx) => {
+          const linkAttrs = getLinkAttrs(item.link_url);
+          const safeImage = isSafeUrl(item.image_url);
+          const ariaLabel = getShowcaseAriaLabel(item, idx, showcase.length, t['home.view_project']);
+          const cardClass = "showcase-card group relative overflow-hidden rounded-3xl shadow-sm hover:shadow-2xl transition-all duration-500 border border-white/10 w-full h-[210px] sm:h-[250px] md:h-[320px] block bg-slate-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/60 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900";
+          const content = (
+            <>
+              {safeImage && (
+                <img src={safeImage} alt="" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" fetchpriority="high" decoding="async" />
+              )}
+              <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none"></div>
+              <div class="absolute bottom-5 right-5 sm:bottom-6 sm:right-6">
+                <span class="inline-flex items-center space-x-2 bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 text-white px-5 py-2.5 rounded-full text-sm font-bold transition-all shadow-lg group-hover:-translate-y-1 group-hover:shadow-xl group-hover:bg-blue-600/80 group-hover:border-blue-500/50">
+                  <span>{t['home.view_project']}</span>
+                  <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </span>
+              </div>
+            </>
+          );
+          return linkAttrs ? (
+            <a {...linkAttrs} aria-label={ariaLabel} class={cardClass}>
+              {content}
+            </a>
+          ) : (
+            <div class={cardClass}>
+              {content}
             </div>
-          </a>
-        )}
+          );
+        })}
+      </div>
+    </section>
+  )}
+
+  {showcaseMode === 'standard' && (
+    <section class="mb-12" data-showcase-mode="standard">
+      <div class="flex flex-col md:flex-row gap-4 h-auto md:h-[320px]">
+        {/* Left Side: Hero Item */}
+        {(() => {
+          const hero = showcase[0];
+          const linkAttrs = getLinkAttrs(hero.link_url);
+          const safeImage = isSafeUrl(hero.image_url);
+          const ariaLabel = getShowcaseAriaLabel(hero, 0, showcase.length, t['home.try_now']);
+          const widthClass = showcase.length === 1 ? 'w-full' : 'md:w-1/2';
+          const heroClass = `showcase-card group relative overflow-hidden rounded-3xl shadow-sm hover:shadow-2xl transition-all duration-500 border border-white/10 ${widthClass} h-[200px] md:h-full flex-shrink-0 block bg-slate-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/60 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900`;
+          const content = (
+            <>
+              {safeImage && (
+                <img src={safeImage} alt="" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" fetchpriority="high" decoding="async" />
+              )}
+              <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none"></div>
+              <div class="absolute bottom-6 right-6">
+                <span class="inline-flex items-center space-x-2 bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 text-white px-5 py-2.5 rounded-full text-sm font-bold transition-all shadow-lg group-hover:-translate-y-1 group-hover:shadow-xl group-hover:bg-blue-600/80 group-hover:border-blue-500/50">
+                  <span>{t['home.try_now']}</span>
+                  <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </span>
+              </div>
+            </>
+          );
+          return linkAttrs ? (
+            <a {...linkAttrs} aria-label={ariaLabel} class={heroClass}>
+              {content}
+            </a>
+          ) : (
+            <div class={heroClass}>
+              {content}
+            </div>
+          );
+        })()}
         
         {/* Right Side: 2x2 Grid for 2nd-5th items */}
         {showcase.length > 1 && (
           <div class="grid grid-cols-2 gap-4 w-full md:w-1/2 h-[200px] sm:h-[240px] md:h-full">
-            {showcase.slice(1, 5).map((item) => (
-              <a href={item.link_url} target="_blank" rel="noopener noreferrer" aria-label={item.title ? `${t['home.read_more']}: ${item.title}` : t['home.read_more']} class="group relative overflow-hidden rounded-2xl shadow-sm hover:shadow-xl transition-all duration-500 border border-white/10 h-full w-full block">
-                <img src={item.image_url} alt="Showcase Sub" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" decoding="async" />
-                <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-end p-3 sm:p-4">
-                  <span class="inline-flex items-center space-x-1 sm:space-x-2 bg-white/20 backdrop-blur-md border border-white/30 text-white px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[10px] sm:text-xs font-bold transition-all shadow-md group-hover:-translate-y-0.5 group-hover:shadow-lg group-hover:bg-blue-600/80 group-hover:border-blue-500/50">
-                    <span>{t['home.read_more']}</span>
-                    <svg class="w-3 h-3 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-                  </span>
+            {showcase.slice(1, 5).map((item, idx) => {
+              const linkAttrs = getLinkAttrs(item.link_url);
+              const safeImage = isSafeUrl(item.image_url);
+              const ariaLabel = getShowcaseAriaLabel(item, idx + 1, showcase.length, t['home.read_more']);
+              const subClass = "showcase-card group relative overflow-hidden rounded-2xl shadow-sm hover:shadow-xl transition-all duration-500 border border-white/10 h-full w-full block bg-slate-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/60 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900";
+              const content = (
+                <>
+                  {safeImage && (
+                    <img src={safeImage} alt="" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" decoding="async" />
+                  )}
+                  <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent flex items-end justify-end p-3 sm:p-4 pointer-events-none">
+                    <span class="inline-flex items-center space-x-1 sm:space-x-2 bg-white/20 backdrop-blur-md border border-white/30 text-white px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[10px] sm:text-xs font-bold transition-all shadow-md group-hover:-translate-y-0.5 group-hover:shadow-lg group-hover:bg-blue-600/80 group-hover:border-blue-500/50">
+                      <span>{t['home.read_more']}</span>
+                      <svg class="w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </span>
+                  </div>
+                </>
+              );
+              return linkAttrs ? (
+                <a {...linkAttrs} aria-label={ariaLabel} class={subClass}>
+                  {content}
+                </a>
+              ) : (
+                <div class={subClass}>
+                  {content}
                 </div>
-              </a>
-            ))}
+              );
+            })}
           </div>
         )}
+      </div>
+    </section>
+  )}
+
+  {selectedPosts.length > 0 && (
+    <section id="selected-writing" class="mb-12" aria-labelledby="selected-writing-heading">
+      <h2 id="selected-writing-heading" class="text-xl font-extrabold mb-6 border-b border-gray-100 dark:border-slate-800 pb-3 text-gray-900 dark:text-slate-100 tracking-tight flex items-center">
+        <span class="w-1.5 h-6 bg-blue-600 rounded-full mr-3 flex-shrink-0"></span>
+        <span>{t['home.selected_writing']}</span>
+      </h2>
+      <div class:list={[
+        'grid gap-4',
+        selectedPosts.length === 1
+          ? 'grid-cols-1'
+          : selectedPosts.length === 2
+            ? 'grid-cols-1 md:grid-cols-2'
+            : 'grid-cols-1 md:grid-cols-3'
+      ]}>
+        {selectedPosts.map((post) => {
+          const safeThumb = isSafeUrl(post.thumbnail_url);
+          return (
+            <a
+              href={`/blog/${post.id}`}
+              class="group flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 hover:shadow-md hover:border-blue-200 dark:hover:border-blue-900/60 transition-all overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              {safeThumb && (
+                <div class="w-full aspect-video overflow-hidden bg-gray-100 dark:bg-slate-800">
+                  <img src={safeThumb} alt="" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" decoding="async" />
+                </div>
+              )}
+              <div class="p-5 flex-1 flex flex-col min-w-0">
+                <h3 class="text-base font-bold text-gray-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors mb-2 line-clamp-2 break-words">
+                  {post.title}
+                </h3>
+                <div class="flex items-center space-x-2 text-xs text-gray-500 dark:text-slate-400 mb-2">
+                  <span class="truncate">{post.author || 'Andrew Wang'}</span>
+                  <span aria-hidden="true">·</span>
+                  <span class="whitespace-nowrap">{new Date(post.created_at).toLocaleDateString(locale)}</span>
+                </div>
+                {post.summary && (
+                  <p class="text-gray-600 dark:text-slate-400 text-xs sm:text-sm line-clamp-2 leading-relaxed mb-3 break-words">
+                    {post.summary}
+                  </p>
+                )}
+                <div class="mt-auto pt-2 text-blue-600 dark:text-blue-400 text-xs font-semibold group-hover:translate-x-1 transition-transform inline-flex items-center">
+                  <span>{t['home.read_more']}</span>
+                  <svg class="w-3.5 h-3.5 ml-1 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                </div>
+              </div>
+            </a>
+          );
+        })}
       </div>
     </section>
   )}
@@ -78,18 +235,18 @@ try {
     ) : (
       <div class="grid gap-6">
         {posts.map((post) => (
-          <a href={`/blog/${post.id}`} class="group block bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 hover:shadow-md transition-all overflow-hidden">
+          <a href={`/blog/${post.id}`} class="group block bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 hover:shadow-md transition-all overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
             <div class="flex flex-col-reverse sm:flex-row sm:items-center justify-between">
               <div class="flex-1 p-6 min-w-0">
                 <h2 class="text-xl font-semibold text-gray-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors mb-2 line-clamp-2">{post.title}</h2>
                 <div class="flex items-center space-x-3 text-xs text-gray-500 dark:text-slate-400 mb-3">
                   <span>{post.author || 'Andrew Wang'}</span>
                   <span>·</span>
-                  <span>{`${new Date(post.created_at).getFullYear()}/${new Date(post.created_at).getMonth() + 1}/${new Date(post.created_at).getDate()}`}</span>
+                  <span>{formatPostDate(post.created_at)}</span>
                 </div>
                 {post.summary && <p class="text-gray-600 dark:text-slate-400 text-sm line-clamp-2 leading-relaxed">{post.summary}</p>}
                 <div class="mt-4 text-blue-600 dark:text-blue-400 text-sm font-medium group-hover:translate-x-1 transition-transform inline-flex items-center">
-                  {t['home.read_more']} <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                  {t['home.read_more']} <svg class="w-4 h-4 ml-1" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
                 </div>
               </div>
               {post.thumbnail_url && (
