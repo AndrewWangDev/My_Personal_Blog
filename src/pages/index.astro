@@ -5,6 +5,9 @@ import { formatMessage, getLangFromRequest, getLocaleForLang } from '../utils/la
 import { ui, defaultLang } from '../i18n/ui';
 import { isSafeUrl } from '../utils/validation';
 import {
+  DEFAULT_SITE_ORIGIN,
+  extractShowcaseResourceId,
+  formatShowcaseProjectAriaLabel,
   getShowcaseLayoutMode,
   isExternalHref,
   selectFeaturedPosts,
@@ -33,6 +36,45 @@ try {
 
 const showcaseMode = getShowcaseLayoutMode(showcase.length);
 const selectedPosts = selectFeaturedPosts(posts);
+const canonicalSiteOrigin = Astro.site?.origin || DEFAULT_SITE_ORIGIN;
+
+const dualShowcaseProjectNames = new Map<number, string>();
+if (showcaseMode === 'dual') {
+  const resourceIds = Array.from(
+    new Set(
+      showcase
+        .map((item) => extractShowcaseResourceId(item.link_url, canonicalSiteOrigin))
+        .filter((id): id is number => id !== null),
+    ),
+  );
+  if (resourceIds.length > 0) {
+    try {
+      const db = env.DB;
+      if (db) {
+        const placeholders = resourceIds.map(() => '?').join(', ');
+        const res = await db
+          .prepare(`SELECT id, name FROM resources WHERE id IN (${placeholders})`)
+          .bind(...resourceIds)
+          .all<{ id: number; name: string | null }>();
+        for (const row of res.results || []) {
+          const trimmed = typeof row.name === 'string' ? row.name.trim() : '';
+          if (trimmed) {
+            dualShowcaseProjectNames.set(Number(row.id), trimmed);
+          }
+        }
+      }
+    } catch (e) {
+      console.error("Failed to resolve showcase project names", e);
+    }
+  }
+}
+
+function getDualShowcaseAriaLabel(item: ShowcaseItem, index: number, total: number, actionLabel: string): string {
+  const fallback = formatMessage(t['home.showcase_link'], { index: index + 1, total });
+  const resourceId = extractShowcaseResourceId(item.link_url, canonicalSiteOrigin);
+  const projectName = resourceId !== null ? dualShowcaseProjectNames.get(resourceId) : undefined;
+  return formatShowcaseProjectAriaLabel(actionLabel, projectName, fallback);
+}
 
 function getShowcaseAriaLabel(item: ShowcaseItem, index: number, total: number, actionLabel: string): string {
   const title = typeof item.title === 'string' ? item.title.trim() : '';
@@ -66,7 +108,7 @@ function formatPostDate(dateStr: string): string {
         {showcase.map((item, idx) => {
           const linkAttrs = getLinkAttrs(item.link_url);
           const safeImage = isSafeUrl(item.image_url);
-          const ariaLabel = getShowcaseAriaLabel(item, idx, showcase.length, t['home.view_project']);
+          const ariaLabel = getDualShowcaseAriaLabel(item, idx, showcase.length, t['home.view_project']);
           const cardClass = "showcase-card group relative overflow-hidden rounded-3xl shadow-sm hover:shadow-2xl transition-all duration-500 border border-white/10 w-full h-[210px] sm:h-[250px] md:h-[320px] block bg-slate-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/60 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900";
           const content = (
             <>
@@ -181,7 +223,7 @@ function formatPostDate(dateStr: string): string {
           ? 'grid-cols-1'
           : selectedPosts.length === 2
             ? 'grid-cols-1 md:grid-cols-2'
-            : 'grid-cols-1 md:grid-cols-3'
+            : 'grid-cols-1 lg:grid-cols-3'
       ]}>
         {selectedPosts.map((post) => {
           const safeThumb = isSafeUrl(post.thumbnail_url);
@@ -196,7 +238,7 @@ function formatPostDate(dateStr: string): string {
                 </div>
               )}
               <div class="p-5 flex-1 flex flex-col min-w-0">
-                <h3 class="text-base font-bold text-gray-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors mb-2 line-clamp-2 break-words">
+                <h3 class="text-base font-bold text-gray-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors mb-2 break-words">
                   {post.title}
                 </h3>
                 <div class="flex items-center space-x-2 text-xs text-gray-500 dark:text-slate-400 mb-2">
@@ -205,7 +247,7 @@ function formatPostDate(dateStr: string): string {
                   <span class="whitespace-nowrap">{new Date(post.created_at).toLocaleDateString(locale)}</span>
                 </div>
                 {post.summary && (
-                  <p class="text-gray-600 dark:text-slate-400 text-xs sm:text-sm line-clamp-2 leading-relaxed mb-3 break-words">
+                  <p class="text-gray-600 dark:text-slate-400 text-xs sm:text-sm leading-relaxed mb-3 break-words">
                     {post.summary}
                   </p>
                 )}

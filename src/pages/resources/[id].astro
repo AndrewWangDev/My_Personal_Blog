@@ -5,6 +5,7 @@ import CommentSection from '../../components/CommentSection.astro';
 import { env } from "cloudflare:workers";
 import { renderSafeMarkdown } from '../../utils/markdown';
 import { isSafeUrl } from '../../utils/validation';
+import { parseResourceTags } from '../../utils/resource-tags';
 import { getLangFromRequest, getLocaleForLang } from '../../utils/lang';
 import { ui, defaultLang } from '../../i18n/ui';
 
@@ -22,15 +23,7 @@ if (!resource) {
   return Astro.redirect('/404');
 }
 
-const rawTags = resource.tags;
-const tags = (() => {
-  try {
-    const parsed: unknown = JSON.parse(rawTags || '[]');
-    return Array.isArray(parsed) ? parsed.filter(tag => typeof tag === 'string') : [];
-  } catch {
-    return [];
-  }
-})();
+const tags = parseResourceTags(resource.tags);
 
 const lang = getLangFromRequest(Astro);
 const t = ui[lang as keyof typeof ui] || ui[defaultLang];
@@ -47,7 +40,7 @@ if (resource.details) {
 
 ---
 
-<Layout title={`${resource.name} | Andrew Wang Dev`} description={resource.summary || resource.name} ogImage={resource.cover_image_url || resource.logo_url || '/og-card-2026.png'}>
+<Layout title={`${resource.name} | Andrew Wang Dev`} description={resource.summary || resource.name} ogImage={resource.cover_image_url || undefined}>
 	<article class="max-w-4xl mx-auto py-8 px-4 sm:px-0">
 		<!-- Header Section -->
 		<div class="flex flex-col md:flex-row gap-8 mb-12">

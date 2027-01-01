@@ -3,6 +3,7 @@ import '../styles/global.css';
 import { env } from "cloudflare:workers";
 import { ui, defaultLang } from '../i18n/ui';
 import { getLangFromRequest } from '../utils/lang';
+import { resolveOgImageMetadata } from '../utils/og-image';
 import ComplaintModal from '../components/ComplaintModal.astro';
 
 interface Props {
@@ -49,8 +50,7 @@ try {
 
 // Default SEO values
 const finalDesc = description || t['seo.home.desc'];
-const defaultOgPath = '/og-card-2026.png';
-const finalOgImage = ogImage ? new URL(ogImage, Astro.site || Astro.url).toString() : new URL(defaultOgPath, Astro.site || Astro.url).toString();
+const ogMeta = resolveOgImageMetadata(ogImage, Astro.site || Astro.url);
 
 // Canonical URL (always points to primary domain defined in astro.config.mjs)
 const canonicalURL = new URL(Astro.url.pathname, Astro.site).toString();
@@ -118,18 +118,18 @@ const isNoindexPage = noindexPaths.some(p => Astro.url.pathname.startsWith(p));
 		<meta property="og:url" content={socialURL} />
 		<meta property="og:title" content={title} />
 		<meta property="og:description" content={finalDesc} />
-		<meta property="og:image" content={finalOgImage} />
-		<meta property="og:image:secure_url" content={finalOgImage} />
-		<meta property="og:image:width" content="1200" />
-		<meta property="og:image:height" content="630" />
-		<meta property="og:image:type" content="image/png" />
+		<meta property="og:image" content={ogMeta.url} />
+		{ogMeta.secureUrl && <meta property="og:image:secure_url" content={ogMeta.secureUrl} />}
+		{ogMeta.width !== undefined && <meta property="og:image:width" content={String(ogMeta.width)} />}
+		{ogMeta.height !== undefined && <meta property="og:image:height" content={String(ogMeta.height)} />}
+		{ogMeta.type && <meta property="og:image:type" content={ogMeta.type} />}
 
 		<!-- Twitter -->
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:url" content={socialURL} />
 		<meta name="twitter:title" content={title} />
 		<meta name="twitter:description" content={finalDesc} />
-		<meta name="twitter:image" content={finalOgImage} />
+		<meta name="twitter:image" content={ogMeta.url} />
 		<meta name="twitter:image:alt" content={title} />
 	</head>
 	<body class="bg-gray-50 dark:bg-slate-900 text-gray-800 dark:text-slate-200 font-sans antialiased">

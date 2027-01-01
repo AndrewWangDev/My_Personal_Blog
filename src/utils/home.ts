@@ -1,4 +1,7 @@
+import { isSafeUrl } from './validation.ts';
+
 export const SELECTED_WRITING_IDS: readonly number[] = [11, 10, 7];
+export const DEFAULT_SITE_ORIGIN = 'https://andrewwangdev.com';
 
 export interface HomePostSummary {
   id: number;
@@ -27,6 +30,43 @@ export function getShowcaseLayoutMode(count: number): ShowcaseLayoutMode {
 
 export function isExternalHref(href: string): boolean {
   return /^https?:\/\//i.test(href);
+}
+
+export function extractShowcaseResourceId(
+  rawUrl: unknown,
+  siteOrigin: string = DEFAULT_SITE_ORIGIN,
+): number | null {
+  const safeHref = isSafeUrl(rawUrl);
+  if (!safeHref) return null;
+
+  let canonicalOrigin: string;
+  let parsed: URL;
+  try {
+    canonicalOrigin = new URL(siteOrigin).origin;
+    parsed = new URL(safeHref, canonicalOrigin);
+  } catch {
+    return null;
+  }
+
+  if (parsed.origin !== canonicalOrigin) return null;
+
+  const match = /^\/resources\/([1-9]\d*)\/?$/.exec(parsed.pathname);
+  if (!match) return null;
+
+  const resourceId = Number(match[1]);
+  return Number.isSafeInteger(resourceId) ? resourceId : null;
+}
+
+export function formatShowcaseProjectAriaLabel(
+  actionLabel: string,
+  projectName: unknown,
+  fallbackLabel: string,
+): string {
+  const trimmedName = typeof projectName === 'string' ? projectName.trim() : '';
+  if (trimmedName) {
+    return `${actionLabel} — ${trimmedName}`;
+  }
+  return fallbackLabel;
 }
 
 export function selectFeaturedPosts<T extends { id: number | string }>(
