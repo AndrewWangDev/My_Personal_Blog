@@ -43,7 +43,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Notification mark read error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { 
       status: 500,

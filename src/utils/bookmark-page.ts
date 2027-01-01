@@ -88,7 +88,12 @@ export async function getBookmarkPage(
     const page = results.slice(0, pageSize);
     const last = page.at(-1);
     const nextCursor = results.length > pageSize && last ? JSON.stringify([last.saved_at, last.saved_id]) : null;
-    const entries = page.map(({ saved_at, saved_id, ...item }) => item);
+    const entries = page.map(row => {
+      const item: Record<string, unknown> = { ...row };
+      delete item.saved_at;
+      delete item.saved_id;
+      return item;
+    });
     return Response.json({ success: true, [kind]: entries, nextCursor }, { headers });
   } catch {
     console.error('Unable to read saved ' + kind);

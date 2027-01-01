@@ -36,7 +36,7 @@ export const GET: APIRoute = async ({ url }) => {
     ];
 
     return new Response(JSON.stringify({ success: true, results: allResults }));
-  } catch (err: any) {
+  } catch (err) {
     console.error("Search error:", err);
     return new Response(JSON.stringify({ error: 'Search failed' }), { status: 500 });
   }

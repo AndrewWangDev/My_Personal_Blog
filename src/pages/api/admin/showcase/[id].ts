@@ -24,7 +24,7 @@ export const PUT: APIRoute = async ({ locals, request, params }) => {
       .bind(imageUrl, linkUrl, display_order, id)
       .run();
     return new Response(JSON.stringify({ success: true }));
-  } catch (error: any) {
+  } catch (error) {
     console.error("Showcase PUT Error:", error);
     return new Response(JSON.stringify({ success: false, error: '更新橱窗项失败' }), { status: 500 });
   }
@@ -41,7 +41,7 @@ export const DELETE: APIRoute = async ({ locals, params }) => {
   try {
     await db.prepare('DELETE FROM showcase WHERE id = ?').bind(id).run();
     return new Response(JSON.stringify({ success: true }));
-  } catch (error: any) {
+  } catch (error) {
     console.error("Showcase DELETE Error:", error);
     return new Response(JSON.stringify({ success: false, error: '删除橱窗项失败' }), { status: 500 });
   }

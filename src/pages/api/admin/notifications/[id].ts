@@ -15,7 +15,7 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
       .bind(title, summary || null, content, target_user_id || null, params.id).run();
 
     return new Response(JSON.stringify({ success: true, message: '通知已更新' }), { status: 200 });
-  } catch (err: any) {
+  } catch {
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }
 };
@@ -28,7 +28,7 @@ export const DELETE: APIRoute = async ({ params, locals }) => {
     const db = env.DB;
     await db.prepare('DELETE FROM notifications WHERE id = ?').bind(params.id).run();
     return new Response(JSON.stringify({ success: true, message: '通知已删除' }), { status: 200 });
-  } catch (err: any) {
+  } catch {
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }
 };

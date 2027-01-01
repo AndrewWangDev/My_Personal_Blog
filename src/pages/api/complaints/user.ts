@@ -17,8 +17,8 @@ export const GET: APIRoute = async ({ locals }) => {
     `).bind(userId).all();
 
     return new Response(JSON.stringify({ complaints: complaints.results || [] }), { status: 200 });
-  } catch (error: any) {
-    console.error("【拉取用户投诉报错】:", error.message);
+  } catch (error) {
+    console.error("【拉取用户投诉报错】:", error instanceof Error ? error.message : 'Unknown error');
     return new Response(JSON.stringify({ error: "服务器内部错误" }), { status: 500 });
   }
 };

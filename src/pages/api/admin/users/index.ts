@@ -10,7 +10,7 @@ export const GET: APIRoute = async ({ locals }) => {
     const db = env.DB;
     const { results } = await db.prepare('SELECT id, email, username, role, created_at FROM users ORDER BY created_at DESC').all();
     return new Response(JSON.stringify({ success: true, users: results }), { status: 200 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Admin list users error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }

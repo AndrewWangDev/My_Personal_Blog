@@ -20,8 +20,8 @@ export const GET: APIRoute = async ({ locals }) => {
     `).all();
 
     return new Response(JSON.stringify({ complaints: complaints.results || [] }), { status: 200 });
-  } catch (error: any) {
-    console.error("【管理员拉取投诉报错】:", error.message);
+  } catch (error) {
+    console.error("【管理员拉取投诉报错】:", error instanceof Error ? error.message : 'Unknown error');
     return new Response(JSON.stringify({ error: "服务器内部错误" }), { status: 500 });
   }
 };
@@ -53,8 +53,8 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     }
 
     return new Response(JSON.stringify({ success: true }), { status: 200 });
-  } catch (error: any) {
-    console.error("【管理员更新投诉报错】:", error.message);
+  } catch (error) {
+    console.error("【管理员更新投诉报错】:", error instanceof Error ? error.message : 'Unknown error');
     return new Response(JSON.stringify({ error: "更新失败" }), { status: 500 });
   }
 };
@@ -82,8 +82,8 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
     }
 
     return new Response(JSON.stringify({ success: true }), { status: 200 });
-  } catch (error: any) {
-    console.error("【管理员删除投诉报错】:", error.message);
+  } catch (error) {
+    console.error("【管理员删除投诉报错】:", error instanceof Error ? error.message : 'Unknown error');
     return new Response(JSON.stringify({ error: "删除失败" }), { status: 500 });
   }
 };
