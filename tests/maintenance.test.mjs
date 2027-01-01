@@ -72,11 +72,29 @@ function columnsAndIndexes(db, table) {
   return { columns, foreignKeys, indexes: indexes.map(({ sql }) => sql.replace(/\s+/g, ' ')) };
 }
 
+test('0007 preserves each existing settings timestamp, including NULL', t => {
+  const db = snapshot(t);
+  db.exec(`
+    UPDATE settings SET value = '1', updated_at = '2020-01-02 03:04:05' WHERE key = 'show_guestbook_nav';
+    UPDATE settings SET value = '7', updated_at = '2021-02-03 04:05:06' WHERE key = 'max_user_complaints_daily';
+    UPDATE settings SET value = '140', updated_at = NULL WHERE key = 'max_total_complaints_daily';
+    INSERT INTO settings VALUES ('email_daily_limit', '28', '2022-03-04 05:06:07.123');
+  `);
+  const rows = () => db.prepare('SELECT key, value, updated_at FROM settings ORDER BY key').all();
+  const before = rows();
+  const schema = columnsAndIndexes(db, 'settings');
+  db.exec(read('migrations/0007_settings_updated_at.sql'));
+  assert.deepEqual(rows(), before);
+  assert.deepEqual(columnsAndIndexes(db, 'settings'), schema);
+  integrity(db);
+});
+
 for (const namedId of [false, true]) {
   test('legacy upgrade and backup restore with ' + (namedId ? 'named id' : 'implicit rowid'), async t => {
     const fresh = snapshot(t);
     const db = legacyDatabase(t, namedId);
     for (const file of migrations) db.exec(read(join('migrations', file)));
+    assert.deepEqual(db.prepare('SELECT key FROM settings WHERE datetime(updated_at) IS NULL').all(), []);
     integrity(db);
     for (const table of ['comments', 'complaints', 'news', 'email_logs', 'deleted_users',
       'session_revocations', 'webauthn_challenges', 'settings']) {
