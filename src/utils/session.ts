@@ -3,8 +3,8 @@ const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const CLOCK_SKEW_MS = 60_000;
 const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-export function getSessionSecret(env: any): string {
-  const secret = env?.SESSION_SECRET || (import.meta.env as any)?.SESSION_SECRET;
+export function getSessionSecret(env: Pick<Cloudflare.Env, 'SESSION_SECRET'>): string {
+  const secret = env?.SESSION_SECRET || import.meta.env?.SESSION_SECRET;
   if (!secret) {
     if (import.meta.env.DEV) {
       console.warn('⚠️ [DEV ONLY] SESSION_SECRET is not set in environment. Using temporary local dev key.');

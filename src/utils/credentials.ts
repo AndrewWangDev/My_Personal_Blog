@@ -9,7 +9,7 @@ export interface CredentialSummary {
   canUnbindOrDelete: boolean;
 }
 
-export async function getUserCredentialSummary(db: any, userId: string): Promise<CredentialSummary> {
+export async function getUserCredentialSummary(db: D1Database, userId: string): Promise<CredentialSummary> {
   if (!db || !userId) {
     return {
       hasPassword: false,
@@ -27,8 +27,8 @@ export async function getUserCredentialSummary(db: any, userId: string): Promise
   // 2. Check linked OAuth accounts
   const { results: oauthRows } = await db.prepare(
     'SELECT provider FROM user_oauth_accounts WHERE user_id = ?'
-  ).bind(userId).all();
-  const oauthProviders = (oauthRows || []).map((r: any) => r.provider);
+  ).bind(userId).all<{ provider: string }>();
+  const oauthProviders = (oauthRows || []).map(r => r.provider);
 
   // 3. Check passkeys
   const passkeyRow = await db.prepare(

@@ -17,7 +17,7 @@ export const GET: APIRoute = async ({ locals }) => {
     ).bind(locals.user.id).all();
 
     return new Response(JSON.stringify({ success: true, passkeys: results || [] }), { status: 200 });
-  } catch (err: any) {
+  } catch (err) {
     console.error("Fetch passkeys error:", err);
     return new Response(JSON.stringify({ error: "获取通行密钥列表失败" }), { status: 500 });
   }
@@ -51,7 +51,7 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
       return new Response(JSON.stringify({ error: "未找到该通行密钥" }), { status: 404 });
     }
 
-  } catch (err: any) {
+  } catch (err) {
     console.error("Delete passkey error:", err);
     return new Response(JSON.stringify({ error: "删除通行密钥失败，请稍后重试" }), { status: 500 });
   }

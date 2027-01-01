@@ -74,8 +74,8 @@ export const GET: APIRoute = async ({ request, cookies, redirect, locals }) => {
   const url = new URL(request.url);
   const code = url.searchParams.get('code');
   const action = url.searchParams.get('action') || '';
-  const clientId = (env as any).GITHUB_CLIENT_ID || import.meta.env.PUBLIC_GITHUB_CLIENT_ID;
-  const clientSecret = (env as any).GITHUB_CLIENT_SECRET;
+  const clientId = env.GITHUB_CLIENT_ID || import.meta.env.PUBLIC_GITHUB_CLIENT_ID;
+  const clientSecret = env.GITHUB_CLIENT_SECRET;
 
   // 1. If no code provided, redirect to GitHub authorization
   if (!code) {
@@ -148,7 +148,7 @@ export const GET: APIRoute = async ({ request, cookies, redirect, locals }) => {
     }
 
     return redirect('/', 302);
-  } catch (err: any) {
+  } catch (err) {
     console.error('GitHub OAuth Callback Error:', err);
     return redirect('/login?error=' + encodeURIComponent('GitHub 授权处理失败，请稍后重试'), 302);
   }
@@ -169,8 +169,8 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       return new Response(JSON.stringify({ error: "OAuth State 状态不匹配或已失效，请重新登录" }), { status: 400 });
     }
 
-    const clientId = (env as any).GITHUB_CLIENT_ID || import.meta.env.PUBLIC_GITHUB_CLIENT_ID;
-    const clientSecret = (env as any).GITHUB_CLIENT_SECRET;
+    const clientId = env.GITHUB_CLIENT_ID || import.meta.env.PUBLIC_GITHUB_CLIENT_ID;
+    const clientSecret = env.GITHUB_CLIENT_SECRET;
 
     if (!clientId || !clientSecret) {
       return new Response(JSON.stringify({ error: "服务器 GitHub OAuth 配置未就绪" }), { status: 500 });
@@ -192,7 +192,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
     const result = await processGitHubAuth(tokenData.access_token, action, db, cookies, sessionSecret, locals.user);
     return new Response(JSON.stringify(result.data), { status: result.status });
-  } catch (error: any) {
+  } catch (error) {
     console.error("GitHub Auth Error:", error);
     return new Response(JSON.stringify({ error: "GitHub 授权处理失败，请稍后重试" }), { status: 500 });
   }

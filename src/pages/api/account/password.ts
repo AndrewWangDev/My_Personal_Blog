@@ -61,7 +61,7 @@ export const PUT: APIRoute = async ({ request, cookies, locals }) => {
       success: true, 
       message: user.password_hash ? '密码修改成功' : '初始密码设置成功'
     }), { status: 200 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Change password error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }

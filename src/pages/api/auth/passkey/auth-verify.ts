@@ -124,7 +124,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       user: { id: user.id, username: user.username, role: user.role }
     }), { status: 200 });
 
-  } catch (err: any) {
+  } catch (err) {
     console.error("Passkey auth verification error:", err);
     return new Response(JSON.stringify({ error: "通行密钥验证失败" }), { status: 500 });
   }

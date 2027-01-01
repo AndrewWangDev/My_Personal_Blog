@@ -56,7 +56,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       const attResult = await parseAndVerifyAttestation(attestationObject, url.hostname, id);
       publicKeySpki = attResult.publicKeySpki;
       initialCounter = attResult.signCount;
-    } catch (attErr: any) {
+    } catch (attErr) {
       console.error("Attestation parsing/verification failed:", attErr);
       return new Response(JSON.stringify({ error: "通行密钥凭据解析或来源校验失败" }), { status: 400 });
     }
@@ -89,7 +89,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       passkey: { id, name: keyName }
     }), { status: 201 });
 
-  } catch (err: any) {
+  } catch (err) {
     console.error("Passkey register verification error:", err);
     return new Response(JSON.stringify({ error: "验证通行密钥注册失败" }), { status: 500 });
   }

@@ -41,7 +41,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (!isAllowedEmailDomain(email)) {
       return new Response(JSON.stringify({ error: "仅支持 Gmail, Outlook, Yahoo, Hotmail, iCloud, Proton 邮箱注册，请更换重试" }), { status: 400 });
     }
-    const turnstileSecret = (env as any).TURNSTILE_SECRET_KEY;
+    const turnstileSecret = env.TURNSTILE_SECRET_KEY;
     if (!turnstileSecret) {
       return new Response(JSON.stringify({ error: "服务器人机验证配置缺失" }), { status: 500 });
     }
@@ -80,7 +80,8 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     // --- 验证码校验 ---
-    const verification = await db.prepare("SELECT code, expires_at FROM email_verifications WHERE LOWER(email) = ?").bind(email).first() as any;
+    const verification = await db.prepare("SELECT code, expires_at FROM email_verifications WHERE LOWER(email) = ?").bind(email)
+      .first<{ code: string; expires_at: string }>();
     if (!verification || !timingSafeEqualStr(String(verification.code || ''), verifyCode)) {
       return new Response(JSON.stringify({ error: "验证码错误或已过期" }), { status: 400 });
     }
@@ -116,8 +117,8 @@ export const POST: APIRoute = async ({ request }) => {
 
     return new Response(JSON.stringify({ success: true, message: "注册成功！" }), { status: 200 });
     
-  } catch (error: any) {
-    console.error("【后端入库报错】:", error?.message || error);
+  } catch (error) {
+    console.error("【后端入库报错】:", error instanceof Error ? error.message : 'Unknown error');
     return new Response(JSON.stringify({ error: "注册失败，请稍后重试" }), { status: 500 });
   }
 };

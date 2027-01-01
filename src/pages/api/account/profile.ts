@@ -37,7 +37,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
       .run();
 
     return new Response(JSON.stringify({ success: true, message: '个人信息已更新' }), { status: 200 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Update profile error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }

@@ -18,7 +18,7 @@ export const POST: APIRoute = async ({ cookies, locals, request }) => {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
   }
 
-  const db = (env as any).DB;
+  const db = env.DB;
   if (!db) {
     return new Response(JSON.stringify({ error: 'Database unavailable' }), { status: 500 });
   }
@@ -42,7 +42,7 @@ export const POST: APIRoute = async ({ cookies, locals, request }) => {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Revoke all sessions error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误，请稍后重试' }), { status: 500 });
   }
