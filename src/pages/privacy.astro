@@ -105,7 +105,7 @@ const cur = content[lang as keyof typeof content] || content.zh;
           const msg = toastEmailCopiedMsg || 'Email copied: ';
           window.showToast(`${msg}${email}`, 'success');
         }
-      } catch (e) {
+      } catch {
         if (window.showToast) {
           window.showToast(email, 'info');
         }

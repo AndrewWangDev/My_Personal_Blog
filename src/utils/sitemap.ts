@@ -9,7 +9,9 @@ export interface SitemapEntry {
   priority: string;
 }
 
-export function formatLastMod(dateStr?: string): string {
+type SitemapRow = { id: number; created_at: string | null };
+
+export function formatLastMod(dateStr?: string | null): string {
   if (!dateStr) return new Date().toISOString().split('T')[0];
   try {
     const d = new Date(dateStr);
@@ -33,11 +35,11 @@ export async function generateSitemapXml(): Promise<string> {
   ];
 
   try {
-    const db = (env as any).DB;
+    const db = env.DB;
     if (db) {
       // 博客文章
-      const blogs = await db.prepare('SELECT id, created_at FROM blog_posts ORDER BY created_at DESC').all();
-      blogs.results?.forEach((b: any) => {
+      const blogs = await db.prepare('SELECT id, created_at FROM blog_posts ORDER BY created_at DESC').all<SitemapRow>();
+      blogs.results?.forEach(b => {
         urls.push({
           loc: `${BASE_URL}/blog/${b.id}`,
           priority: '0.7',
@@ -47,8 +49,8 @@ export async function generateSitemapXml(): Promise<string> {
       });
 
       // 资源
-      const resources = await db.prepare('SELECT id, created_at FROM resources ORDER BY created_at DESC').all();
-      resources.results?.forEach((r: any) => {
+      const resources = await db.prepare('SELECT id, created_at FROM resources ORDER BY created_at DESC').all<SitemapRow>();
+      resources.results?.forEach(r => {
         urls.push({
           loc: `${BASE_URL}/resources/${r.id}`,
           priority: '0.7',
@@ -58,8 +60,8 @@ export async function generateSitemapXml(): Promise<string> {
       });
 
       // 新闻前沿
-      const news = await db.prepare('SELECT id, created_at FROM news ORDER BY created_at DESC').all();
-      news.results?.forEach((n: any) => {
+      const news = await db.prepare('SELECT id, created_at FROM news ORDER BY created_at DESC').all<SitemapRow>();
+      news.results?.forEach(n => {
         urls.push({
           loc: `${BASE_URL}/news/${n.id}`,
           priority: '0.7',

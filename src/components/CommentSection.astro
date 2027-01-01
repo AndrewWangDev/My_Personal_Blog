@@ -5,7 +5,6 @@ import { ui, defaultLang } from '../i18n/ui';
 const { targetId } = Astro.props;
 const user = Astro.locals.user;
 const isLoggedIn = !!user;
-const currentUserId = user?.id || '';
 const currentUserRole = user?.role || '';
 
 const lang = getLangFromRequest(Astro);
@@ -73,7 +72,6 @@ const t = ui[lang as keyof typeof ui] || ui[defaultLang];
   t_login_first: t['comments.login_first'],
   t_like_success: t['comments.like_success'],
   t_like_cancel: t['comments.like_cancel'],
-  t_delete_confirm: t['comments.delete_confirm'],
   t_delete_success: t['comments.delete_success'],
   t_delete_failed: t['comments.delete_failed'],
   t_network_error: t['comments.network_error'],
@@ -114,7 +112,7 @@ const t = ui[lang as keyof typeof ui] || ui[defaultLang];
       const safeContent = escapeHtml(c.content);
       const initialLetter = c.username ? escapeHtml(c.username.charAt(0).toUpperCase()) : '?';
       
-      let html = `
+      const html = `
         <div class="flex space-x-3 ${isSub ? 'mt-4' : 'bg-white dark:bg-slate-900'} comment-item" data-id="${escapeHtml(c.id)}" data-username="${safeUsername}">
           <div class="${isSub ? 'w-8 h-8 text-xs' : 'w-10 h-10'} rounded-full ${c.is_deleted ? 'bg-gray-100 dark:bg-slate-800 text-gray-400 dark:text-slate-500' : 'bg-gradient-to-br from-blue-100 to-blue-50 dark:from-blue-900/30 dark:to-blue-900/10 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/50'} flex-shrink-0 flex items-center justify-center font-black shadow-inner">
             ${c.is_deleted ? '<svg class="w-1/2 h-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>' : initialLetter}
@@ -175,7 +173,7 @@ const t = ui[lang as keyof typeof ui] || ui[defaultLang];
           list.innerHTML = html;
           attachCommentEvents();
         }
-      } catch(e) {
+      } catch {
         list.innerHTML = `<div class="text-center text-red-500 py-4">${t_load_failed}</div>`;
       }
     }
@@ -222,7 +220,7 @@ const t = ui[lang as keyof typeof ui] || ui[defaultLang];
             }
             if(data.success) {
               const span = target.querySelector('.like-count-display');
-              let count = parseInt(span?.textContent || '0');
+              const count = parseInt(span?.textContent || '0');
               if(data.action === 'added') {
                 target.classList.add('text-red-500');
                 target.querySelector('svg')?.setAttribute('fill', 'currentColor');
@@ -285,7 +283,7 @@ const t = ui[lang as keyof typeof ui] || ui[defaultLang];
           } else {
             if(window.showToast) window.showToast(data.error || t_delete_failed, 'error');
           }
-        } catch(err) {
+        } catch {
           if(window.showToast) window.showToast(t_network_error, 'error');
         } finally {
           isSubmitting = false;
@@ -311,7 +309,7 @@ const t = ui[lang as keyof typeof ui] || ui[defaultLang];
             } else {
               if(window.showToast) window.showToast(data.error || '清理失败', 'error');
             }
-          } catch(err) {
+          } catch {
             if(window.showToast) window.showToast(t_network_error, 'error');
           } finally {
             isSubmitting = false;

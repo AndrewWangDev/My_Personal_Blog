@@ -63,14 +63,14 @@ const reasons = [
 <script is:inline>
   let complaintTurnstileToken = '';
   
-  function onComplaintTurnstileSuccess(token) {
+  window.onComplaintTurnstileSuccess = function(token) {
     complaintTurnstileToken = token;
     document.getElementById('submitComplaintBtn').disabled = false;
-  }
-  function onComplaintTurnstileExpired() {
+  };
+  window.onComplaintTurnstileExpired = function() {
     complaintTurnstileToken = '';
     document.getElementById('submitComplaintBtn').disabled = true;
-  }
+  };
 
   // Define global function to open modal
   window.openComplaintModal = function(type, id) {
@@ -93,9 +93,9 @@ const reasons = [
     document.getElementById('complaintForm').reset();
     document.getElementById('complaintAlert').classList.add('hidden');
     if (typeof turnstile !== 'undefined') {
-      try { turnstile.reset(); } catch(e){}
+      try { turnstile.reset(); } catch {}
     }
-    onComplaintTurnstileExpired();
+    window.onComplaintTurnstileExpired();
   };
 
   const closeModal = () => document.getElementById('complaintModal').classList.add('hidden');
@@ -150,10 +150,10 @@ const reasons = [
         alertBox.classList.remove('hidden');
         btn.disabled = false;
         if (typeof turnstile !== 'undefined') {
-          try { turnstile.reset(); } catch(e){}
+          try { turnstile.reset(); } catch {}
         }
       }
-    } catch (err) {
+    } catch {
       alertBox.className = 'text-sm p-3 rounded-md mb-4 border bg-red-50 border-red-200 text-red-700 dark:bg-red-900/30 dark:border-red-800 dark:text-red-400';
       alertBox.innerHTML = 'Network error.';
       alertBox.classList.remove('hidden');

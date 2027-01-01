@@ -1,4 +1,5 @@
 ---
+import type { HomePostSummary } from '../../utils/home';
 import Layout from '../../layouts/Layout.astro';
 import CommentSection from '../../components/CommentSection.astro';
 import { env } from "cloudflare:workers";
@@ -9,11 +10,12 @@ import { renderSafeMarkdown } from '../../utils/markdown';
 const { id } = Astro.params;
 if (!id) return Astro.redirect('/404');
 
-let post: any = null;
+type BlogPost = HomePostSummary & { content: string };
+let post: BlogPost | null = null;
 try {
   const db = env.DB;
   if (db) {
-    post = await db.prepare('SELECT * FROM blog_posts WHERE id = ?').bind(id).first();
+    post = await db.prepare('SELECT * FROM blog_posts WHERE id = ?').bind(id).first<BlogPost>();
   }
 } catch(e) {
   console.error("Failed to load blog post", e);
@@ -25,8 +27,6 @@ const htmlContent = post?.content ? await renderSafeMarkdown(post.content) : '';
 
 const lang = getLangFromRequest(Astro);
 const t = ui[lang as keyof typeof ui] || ui[defaultLang];
-
-const isLoggedIn = Astro.cookies.has('user_session');
 
 ---
 

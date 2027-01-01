@@ -57,7 +57,7 @@ const t = ui[lang as keyof typeof ui] || ui[defaultLang];
         const msg = toastEmailCopiedMsg || 'Email copied: ';
         window.showToast(`${msg}${email}`, 'success');
       }
-    } catch (e) {
+    } catch {
       if (window.showToast) {
         window.showToast(email, 'info');
       }

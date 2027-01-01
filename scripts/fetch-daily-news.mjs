@@ -140,7 +140,7 @@ const NEWS_PROMPT = [
 ].join('\n');
 
 function markdownText(value) {
-  return value.replace(/[\\`*_{}\[\]<>#~|]/g, '\\$&');
+  return value.replace(/[\\`*_{}[\]<>#~|]/g, '\\$&');
 }
 
 async function buildArticle(item) {
@@ -187,9 +187,11 @@ async function main() {
 
   for (const { item } of candidates) {
     const cover = pickSafeCover();
-    const { description, ...provenance } = item;
     const payload = {
-      ...provenance,
+      title: item.title,
+      source_name: item.source_name,
+      source_url: item.source_url,
+      source_published_at: item.source_published_at,
       ...await buildArticle(item),
       thumbnail_url: cover,
       cover_url: cover

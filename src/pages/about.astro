@@ -505,7 +505,7 @@ const coursework = [
       setTimeout(() => {
         if (copyText) copyText.textContent = 'Copy Email';
       }, 2000);
-    } catch (err) {
+    } catch {
       if (window.showToast) {
         window.showToast(emailTarget, 'info');
       }

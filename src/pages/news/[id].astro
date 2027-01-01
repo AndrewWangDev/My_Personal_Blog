@@ -38,7 +38,7 @@ const timeStr = `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`
 
 ---
 
-<Layout title={`${newsItem.title} | ${t['nav.news']}`} description={newsItem.content ? newsItem.content.replace(/[#*_\[\]()]/g, '').substring(0, 160) + '...' : newsItem.title} ogImage={isSafeUrl(newsItem.cover_url) || isSafeUrl(newsItem.thumbnail_url) || undefined}>
+<Layout title={`${newsItem.title} | ${t['nav.news']}`} description={newsItem.content ? newsItem.content.replace(/[#*_[\]()]/g, '').substring(0, 160) + '...' : newsItem.title} ogImage={isSafeUrl(newsItem.cover_url) || isSafeUrl(newsItem.thumbnail_url) || undefined}>
   <main class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 pb-20">
     
     <div class="mb-8">
