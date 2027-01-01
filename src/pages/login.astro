@@ -295,7 +295,7 @@ const turnstileScript = '<script src="https://challenges.cloudflare.com/turnstil
             turnstileToken = '';
           }
         }
-      } catch (err) {
+      } catch {
         showError(i18n.network_error);
         if (typeof turnstile !== 'undefined') turnstile.reset();
       } finally {
@@ -328,7 +328,7 @@ const turnstileScript = '<script src="https://challenges.cloudflare.com/turnstil
         } else {
           showError(result.error || i18n.google_failed);
         }
-      } catch (err) {
+      } catch {
         showError(i18n.server_error);
       } finally {
         submitBtn.disabled = false;

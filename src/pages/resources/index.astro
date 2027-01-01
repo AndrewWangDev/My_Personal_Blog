@@ -3,6 +3,7 @@ import Layout from '../../layouts/Layout.astro';
 import { env } from "cloudflare:workers";
 
 import { formatMessage, getLangFromRequest, getLocaleForLang } from '../../utils/lang';
+import { parseResourceTags } from '../../utils/resource-tags';
 import { ui, defaultLang } from '../../i18n/ui';
 
 const lang = getLangFromRequest(Astro);
@@ -68,7 +69,7 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
 
       <!-- Custom Sort Dropdown -->
       <div class="relative w-full lg:w-72" id="res-sort-dropdown">
-        <button type="button" id="sort-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label={t['res.sort_by']} class="w-full flex items-center justify-between px-7 py-5 bg-white dark:bg-slate-900 rounded-[2.2rem] shadow-sm border border-gray-100 dark:border-slate-800 text-sm font-bold text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-4 focus:ring-blue-500/10 transition-all hover:border-blue-100 dark:hover:border-blue-900 group">
+        <button type="button" id="sort-trigger" aria-controls="sort-menu" aria-expanded="false" aria-label={t['res.sort_by']} class="w-full flex items-center justify-between px-7 py-5 bg-white dark:bg-slate-900 rounded-[2.2rem] shadow-sm border border-gray-100 dark:border-slate-800 text-sm font-bold text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-4 focus:ring-blue-500/10 transition-all hover:border-blue-100 dark:hover:border-blue-900 group">
           <div class="flex items-center min-w-0">
             <span class="text-gray-400 dark:text-slate-500 mr-3 font-bold whitespace-nowrap">{t['res.sort_by']}</span>
             <span id="selected-sort-label" class="font-normal text-gray-900 dark:text-slate-300 truncate">{t['res.sort.latest']}</span>
@@ -76,21 +77,21 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
           <svg class="w-5 h-5 text-blue-500 flex-shrink-0 group-hover:translate-y-0.5 transition-transform" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
         </button>
         
-        <div id="sort-menu" class="absolute z-[100] mt-3 w-full bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl border border-gray-100 dark:border-slate-800 overflow-hidden hidden opacity-0 translate-y-2 transition-all duration-300">
+        <div id="sort-menu" aria-hidden="true" class="absolute z-[100] mt-3 w-full bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl border border-gray-100 dark:border-slate-800 overflow-hidden hidden opacity-0 translate-y-2 transition-all duration-300">
           <div class="p-2 space-y-1">
-            <button type="button" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="time-desc">
+            <button type="button" tabindex="-1" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="time-desc">
               <span>{t['res.sort.latest']}</span>
               <div class="w-1.5 h-1.5 rounded-full bg-blue-500 opacity-0 group-hover:opacity-100"></div>
             </button>
-            <button type="button" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="time-asc">
+            <button type="button" tabindex="-1" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="time-asc">
               <span>{t['res.sort.oldest']}</span>
               <div class="w-1.5 h-1.5 rounded-full bg-blue-500 opacity-0 group-hover:opacity-100"></div>
             </button>
-            <button type="button" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="likes-desc">
+            <button type="button" tabindex="-1" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="likes-desc">
               <span>{t['res.sort.likes_desc']}</span>
               <div class="w-1.5 h-1.5 rounded-full bg-blue-500 opacity-0 group-hover:opacity-100"></div>
             </button>
-            <button type="button" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="likes-asc">
+            <button type="button" tabindex="-1" class="sort-opt w-full text-left px-5 py-3.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors text-sm font-normal flex items-center justify-between group dark:text-slate-300" data-value="likes-asc">
               <span>{t['res.sort.likes_asc']}</span>
               <div class="w-1.5 h-1.5 rounded-full bg-blue-500 opacity-0 group-hover:opacity-100"></div>
             </button>
@@ -101,10 +102,7 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
 
 		<div id="res-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
 			{resourcesList.map((res: ResourceListItem) => {
-				const tags = (() => {
-					try { return JSON.parse(res.tags || '[]'); } 
-					catch { return []; }
-				})();
+				const tags = parseResourceTags(res.tags);
 
 				return (
 					<div 
@@ -184,87 +182,9 @@ const truncate = (text: string, length = 100) => text.length > length ? text.sub
 	</div>
 </Layout>
 
-<script is:inline>
-  (function() {
-    const rSearchInput = document.getElementById('res-search-input');
-    const sortTrigger = document.getElementById('sort-trigger');
-    const sortMenu = document.getElementById('sort-menu');
-    const selectedLabel = document.getElementById('selected-sort-label');
-    const sortOpts = document.querySelectorAll('.sort-opt');
-    const resGrid = document.getElementById('res-grid');
-    const resCards = Array.from(document.querySelectorAll('.res-card'));
-    const emptyState = document.getElementById('res-empty');
-    
-    let currentSort = 'time-desc';
+<script>
+  import { initResourcesCatalogSort } from '../../utils/sort-menu';
 
-    function updateDisplay() {
-      const query = rSearchInput.value.toLowerCase().trim();
-
-      // Filter
-      const visibleCards = resCards.filter(card => {
-        const name = card.dataset.name;
-        const author = card.dataset.author;
-        const tags = card.dataset.tags;
-        const match = name.includes(query) || author.includes(query) || tags.includes(query);
-        card.style.display = match ? '' : 'none';
-        return match;
-      });
-
-      // Sort
-      visibleCards.sort((a, b) => {
-        if (currentSort === 'time-desc') return b.dataset.time - a.dataset.time;
-        if (currentSort === 'time-asc') return a.dataset.time - b.dataset.time;
-        if (currentSort === 'likes-desc') return b.dataset.likes - a.dataset.likes;
-        if (currentSort === 'likes-asc') return a.dataset.likes - b.dataset.likes;
-        return 0;
-      });
-
-      // Re-append in order
-      visibleCards.forEach(card => resGrid.appendChild(card));
-
-      // Empty state
-      if (visibleCards.length === 0 && resCards.length > 0) {
-        emptyState.classList.remove('hidden');
-        resGrid.classList.add('hidden');
-      } else {
-        emptyState.classList.add('hidden');
-        resGrid.classList.remove('hidden');
-      }
-    }
-
-    // Custom Dropdown Logic
-    sortTrigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const isHidden = sortMenu.classList.contains('hidden');
-      if(isHidden) {
-        sortMenu.classList.remove('hidden');
-        sortTrigger.setAttribute('aria-expanded', 'true');
-        requestAnimationFrame(() => {
-          sortMenu.classList.remove('opacity-0', 'translate-y-2');
-        });
-      } else {
-        closeMenu();
-      }
-    });
-
-    function closeMenu() {
-      sortTrigger.setAttribute('aria-expanded', 'false');
-      sortMenu.classList.add('opacity-0', 'translate-y-2');
-      setTimeout(() => sortMenu.classList.add('hidden'), 300);
-    }
-
-    document.addEventListener('click', () => closeMenu());
-
-    sortOpts.forEach(opt => {
-      opt.addEventListener('click', () => {
-        currentSort = opt.dataset.value;
-        selectedLabel.textContent = opt.querySelector('span').textContent;
-        updateDisplay();
-        closeMenu();
-      });
-    });
-
-    rSearchInput.addEventListener('input', updateDisplay);
-  })();
+  initResourcesCatalogSort();
 </script>
 

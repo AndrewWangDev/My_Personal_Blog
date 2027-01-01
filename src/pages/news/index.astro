@@ -43,7 +43,7 @@ try {
         {newsList.map(item => {
           const date = new Date(item.created_at ?? 0);
           const timeStr = `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
-          const summary = item.content ? item.content.replace(/[#*_\[\]()]/g, '').substring(0, 80) + '...' : t['home.read_more'] + '...';
+          const summary = item.content ? item.content.replace(/[#*_[\]()]/g, '').substring(0, 80) + '...' : t['home.read_more'] + '...';
           
           return (
             <a href={`/news/${item.id}`} aria-label={`${t['home.read_more']}: ${item.title}`} class="group bg-white dark:bg-slate-900 rounded-3xl shadow-sm hover:shadow-2xl hover:shadow-blue-500/10 dark:hover:shadow-none border border-gray-100 dark:border-slate-800 overflow-hidden transition-all duration-300 flex flex-col hover:-translate-y-1">

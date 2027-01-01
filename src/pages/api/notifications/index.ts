@@ -24,10 +24,10 @@ export const GET: APIRoute = async ({ locals }) => {
         ON nr.notification_id = n.id AND nr.user_id = ?
       WHERE n.target_user_id IS NULL OR n.target_user_id = ?
       ORDER BY n.created_at DESC
-    `).bind(userId, userId).all();
+    `).bind(userId, userId).all<{ is_read: 0 | 1 }>();
 
     const notifications = results || [];
-    const unreadCount = notifications.filter((n: any) => !n.is_read).length;
+    const unreadCount = notifications.filter(n => !n.is_read).length;
 
     return new Response(JSON.stringify({ 
       success: true, 
@@ -37,7 +37,7 @@ export const GET: APIRoute = async ({ locals }) => {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Notifications fetch error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { 
       status: 500,

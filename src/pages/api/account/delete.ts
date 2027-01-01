@@ -66,7 +66,7 @@ export const DELETE: APIRoute = async ({ request, cookies, locals }) => {
     cookies.delete('user_session', { path: '/' });
 
     return new Response(JSON.stringify({ success: true, message: '账号已永久注销' }), { status: 200 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Delete account error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }

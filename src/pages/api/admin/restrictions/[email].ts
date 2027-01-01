@@ -28,7 +28,7 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
       .run();
 
     return new Response(JSON.stringify({ success: true, message: '限制时间已更新' }), { status: 200 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Admin update restriction error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }
@@ -49,7 +49,7 @@ export const DELETE: APIRoute = async ({ params, locals }) => {
     const db = env.DB;
     await db.prepare('DELETE FROM deleted_users WHERE LOWER(email) = ?').bind(email).run();
     return new Response(JSON.stringify({ success: true, message: '限制已解除' }), { status: 200 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Admin delete restriction error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }

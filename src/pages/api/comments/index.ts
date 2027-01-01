@@ -2,6 +2,26 @@ import type { APIRoute } from 'astro';
 import { jsonObject } from '../../../utils/json-object';
 import { env } from "cloudflare:workers";
 
+interface CommentRow {
+  id: number;
+  content: string;
+  created_at: string | null;
+  parent_id: number | null;
+  username: string | null;
+  is_deleted: number | null;
+  is_own: number | null;
+  like_count: number;
+  has_liked: number;
+}
+
+interface CommentNode extends Pick<CommentRow, 'id' | 'content' | 'created_at' | 'parent_id' | 'like_count'> {
+  username: string;
+  is_deleted: boolean;
+  is_own: boolean;
+  has_liked: boolean;
+  replies: CommentNode[];
+}
+
 export const GET: APIRoute = async ({ request, locals }) => {
   const url = new URL(request.url);
   const postId = url.searchParams.get('post_id');
@@ -23,15 +43,15 @@ export const GET: APIRoute = async ({ request, locals }) => {
       LEFT JOIN users u ON c.user_id = u.id
       WHERE c.post_id = ?
       ORDER BY c.created_at ASC
-    `).bind(currentUserId, currentUserId, postId).all();
+    `).bind(currentUserId, currentUserId, postId).all<CommentRow>();
 
     // 组装成父子结构
-    const comments: any[] = [];
-    const map = new Map();
+    const comments: CommentNode[] = [];
+    const map = new Map<number, CommentNode>();
 
     (results || []).forEach(row => {
       const isDeleted = !!row.is_deleted;
-      const comment = { 
+      const comment: CommentNode = {
         id: row.id,
         content: isDeleted ? "This comment has been deleted." : row.content,
         username: isDeleted ? "Deleted Comment" : (row.username || "Former User"),

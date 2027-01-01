@@ -55,7 +55,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       headers: { 'Content-Type': 'application/json' }
     });
 
-  } catch (err: any) {
+  } catch (err) {
     console.error("Passkey register options error:", err);
     return new Response(JSON.stringify({ error: "初始化通行密钥注册失败" }), { status: 500 });
   }

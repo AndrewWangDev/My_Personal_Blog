@@ -13,7 +13,12 @@ function inactiveVerification() {
   return Response.json({ error: '当前请求的验证码已失效，请重新获取', retryable: false }, { status: 409 });
 }
 
-const templates: Record<string, any> = {
+type EmailTemplate = Record<
+  'subject' | 'greeting' | 'welcome' | 'expiry' | 'ignore' | 'footer' | 'text_welcome',
+  string
+>;
+
+const templates: Record<string, EmailTemplate> = {
   zh: {
     subject: '[Andrew Wang Dev] 您的注册验证码',
     greeting: '您好',
@@ -96,7 +101,7 @@ export const POST: APIRoute = async (context) => {
     }
 
     // 1. Verify Turnstile (使用官方推荐的 URLSearchParams 格式与客户端 IP)
-    const turnstileSecret = (import.meta.env as any).TURNSTILE_SECRET_KEY || (cfEnv as any).TURNSTILE_SECRET_KEY;
+    const turnstileSecret = import.meta.env.TURNSTILE_SECRET_KEY || cfEnv.TURNSTILE_SECRET_KEY;
     if (!turnstileSecret) {
       return new Response(JSON.stringify({ error: "服务器人机验证配置缺失" }), { status: 500 });
     }
@@ -116,7 +121,7 @@ export const POST: APIRoute = async (context) => {
       return new Response(JSON.stringify({ error: "人机验证失效，请刷新重试" }), { status: 400 });
     }
 
-    const resendApiKey = (cfEnv as any).RESEND_API_KEY;
+    const resendApiKey = cfEnv.RESEND_API_KEY;
     if (!resendApiKey) return Response.json({ error: '邮件服务配置错误' }, { status: 500 });
 
     const otp = await createDeliveryCode(email, requestId, getSessionSecret(cfEnv));

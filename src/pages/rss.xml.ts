@@ -1,33 +1,63 @@
 import type { APIRoute } from 'astro';
 import { env } from "cloudflare:workers";
 
+interface FeedRow {
+  id: number;
+  title: string;
+  author: string | null;
+  content: string;
+  created_at: string | null;
+}
+
+interface NewsRow extends FeedRow {
+  content_kind: string;
+  source_name: string | null;
+  source_url: string | null;
+  source_published_at: string | null;
+}
+
+interface FeedItem {
+  title: string;
+  link: string;
+  description: string;
+  pubDate: string;
+  author: string | null;
+  category: string | null;
+  guid: string;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  sourceDate?: string | null;
+}
+
 export const GET: APIRoute = async () => {
   try {
-    const db = (env as any).DB;
+    const db = env.DB;
     const baseUrl = 'https://andrewwangdev.com';
     
-    let items: any[] = [];
+    let items: FeedItem[] = [];
 
     if (db) {
       // Query blogs
-      const blogsRes = await db.prepare('SELECT id, title, author, summary, content, created_at FROM blog_posts ORDER BY created_at DESC LIMIT 20').all();
-      const blogs = (blogsRes.results || []).map((b: any) => ({
+      const blogsRes = await db.prepare('SELECT id, title, author, summary, content, created_at FROM blog_posts ORDER BY created_at DESC LIMIT 20')
+        .all<FeedRow & { summary: string | null }>();
+      const blogs = (blogsRes.results || []).map(b => ({
         title: b.title,
         link: `${baseUrl}/blog/${b.id}`,
         description: b.summary || (b.content ? b.content.substring(0, 150) + '...' : ''),
-        pubDate: new Date(b.created_at).toUTCString(),
+        pubDate: new Date(b.created_at ?? 0).toUTCString(),
         author: b.author,
         category: 'Blog',
         guid: `blog-${b.id}`
       }));
 
       // Query news
-      const newsRes = await db.prepare('SELECT id, title, author, content, created_at, content_kind, source_name, source_url, source_published_at FROM news ORDER BY created_at DESC LIMIT 20').all();
-      const newsList = (newsRes.results || []).map((n: any) => ({
+      const newsRes = await db.prepare('SELECT id, title, author, content, created_at, content_kind, source_name, source_url, source_published_at FROM news ORDER BY created_at DESC LIMIT 20')
+        .all<NewsRow>();
+      const newsList = (newsRes.results || []).map(n => ({
         title: n.title,
         link: `${baseUrl}/news/${n.id}`,
         description: n.content ? n.content.substring(0, 150) + '...' : '',
-        pubDate: new Date(n.created_at).toUTCString(),
+        pubDate: new Date(n.created_at ?? 0).toUTCString(),
         author: n.author,
         category: n.content_kind === 'ai_digest' || n.content_kind === 'feed_digest' ? n.author : 'News',
         sourceName: n.source_name,

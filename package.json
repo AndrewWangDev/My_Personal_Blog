@@ -32,6 +32,7 @@
     "eslint": "^10.17.0",
     "eslint-plugin-astro": "^3.2.3",
     "globals": "^17.15.1",
+    "jsdom": "31.3.0",
     "miniflare": "5.20261217.1",
     "typescript": "5.9.3",
     "typescript-eslint": "^8.79.0",

@@ -36,7 +36,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return new Response(JSON.stringify({ error: "该账号尚未绑定，无需解绑" }), { status: 404 });
     }
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("OAuth unbind error:", error);
     return new Response(JSON.stringify({ error: "解绑失败，请稍后重试" }), { status: 500 });
   }

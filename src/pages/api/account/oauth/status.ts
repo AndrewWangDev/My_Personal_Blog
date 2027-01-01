@@ -8,7 +8,7 @@ export const GET: APIRoute = async ({ locals }) => {
   }
 
   try {
-    const db = (env as any).DB;
+    const db = env.DB;
     if (!db) {
       return new Response(JSON.stringify({ error: "DB unavailable" }), { status: 500 });
     }
@@ -26,7 +26,7 @@ export const GET: APIRoute = async ({ locals }) => {
       accounts: oauthAccounts || []
     }), { status: 200 });
 
-  } catch (err: any) {
+  } catch (err) {
     console.error("Fetch OAuth status error:", err);
     return new Response(JSON.stringify({ error: "Failed to fetch status" }), { status: 500 });
   }

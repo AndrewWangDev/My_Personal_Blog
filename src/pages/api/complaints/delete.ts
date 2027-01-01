@@ -27,8 +27,8 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
     }
 
     return new Response(JSON.stringify({ success: true }), { status: 200 });
-  } catch (error: any) {
-    console.error("【删除投诉报错】:", error.message);
+  } catch (error) {
+    console.error("【删除投诉报错】:", error instanceof Error ? error.message : 'Unknown error');
     return new Response(JSON.stringify({ error: "服务器内部错误" }), { status: 500 });
   }
 };

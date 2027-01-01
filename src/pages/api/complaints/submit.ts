@@ -40,7 +40,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     // 1. 验证 Turnstile (使用官方推荐的 URLSearchParams 格式与客户端 IP)
-    const turnstileSecret = (env as any).TURNSTILE_SECRET_KEY;
+    const turnstileSecret = env.TURNSTILE_SECRET_KEY;
     if (!turnstileSecret) {
       return new Response(JSON.stringify({ error: "服务器安全配置未就绪 (Missing Turnstile Secret)" }), { status: 500 });
     }
@@ -78,8 +78,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     return new Response(JSON.stringify({ success: true }), { status: 200 });
 
-  } catch (error: any) {
-    console.error("【投诉提交报错】:", error.message);
+  } catch (error) {
+    console.error("【投诉提交报错】:", error instanceof Error ? error.message : 'Unknown error');
     return new Response(JSON.stringify({ error: "提交失败，请稍后重试" }), { status: 500 });
   }
 };

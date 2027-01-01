@@ -370,7 +370,7 @@ const googleLang = googleLangMap[lang] || 'zh-CN';
             onTurnstileExpired();
           }
         }
-      } catch (e) {
+      } catch {
         showError(i18n.network_error);
         sendCodeBtn.disabled = false;
         sendCodeBtn.innerText = i18n.get_code;
@@ -417,7 +417,7 @@ const googleLang = googleLangMap[lang] || 'zh-CN';
           showError(result.error);
           if (typeof turnstile !== 'undefined') turnstile.reset();
         }
-      } catch (err) {
+      } catch {
         showError(i18n.network_error);
         if (typeof turnstile !== 'undefined') turnstile.reset();
       } finally {
@@ -451,7 +451,7 @@ const googleLang = googleLangMap[lang] || 'zh-CN';
         } else {
           showError(result.error || i18n.google_failed);
         }
-      } catch (err) {
+      } catch {
         showError(i18n.server_error);
       } finally {
         submitBtn.disabled = false;

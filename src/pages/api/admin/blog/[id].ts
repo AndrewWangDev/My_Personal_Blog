@@ -12,7 +12,7 @@ export const GET: APIRoute = async ({ params, locals }) => {
     const post = await db.prepare('SELECT * FROM blog_posts WHERE id = ?').bind(params.id).first();
     if (!post) return new Response(JSON.stringify({ error: '文章不存在' }), { status: 404 });
     return new Response(JSON.stringify({ success: true, post }), { status: 200 });
-  } catch (err: any) {
+  } catch {
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }
 };
@@ -31,7 +31,7 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
     await db.prepare('UPDATE blog_posts SET title=?, author=?, summary=?, thumbnail_url=?, content=? WHERE id=?')
       .bind(title, author || 'Andrew Wang', summary || '', thumbnail_url || '', content, params.id).run();
     return new Response(JSON.stringify({ success: true, message: '文章已更新' }), { status: 200 });
-  } catch (err: any) {
+  } catch {
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }
 };
@@ -57,7 +57,7 @@ export const DELETE: APIRoute = async ({ params, locals }) => {
       db.prepare("DELETE FROM blog_posts WHERE id = ?").bind(id)
     ]);
     return new Response(JSON.stringify({ success: true, message: '文章已删除' }), { status: 200 });
-  } catch (err: any) {
+  } catch {
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }
 };

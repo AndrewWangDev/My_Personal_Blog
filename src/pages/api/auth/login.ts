@@ -23,7 +23,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
 
     // 验证 Turnstile (使用官方推荐的 URLSearchParams 格式与客户端 IP)
-    const turnstileSecret = (env as any).TURNSTILE_SECRET_KEY;
+    const turnstileSecret = env.TURNSTILE_SECRET_KEY;
     if (!turnstileSecret) {
       return new Response(JSON.stringify({ error: "服务器人机验证配置缺失" }), { status: 500 });
     }
@@ -99,8 +99,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       redirectUrl: '/' 
     }), { status: 200 });
 
-  } catch (error: any) {
-    console.error("【登录报错】:", error.message);
+  } catch (error) {
+    console.error("【登录报错】:", error instanceof Error ? error.message : 'Unknown error');
     return new Response(JSON.stringify({ error: "系统开小差了，请稍后再试" }), { status: 500 });
   }
 };

@@ -75,7 +75,10 @@ export async function verifyRpIdHash(rpIdHash: Uint8Array, expectedRpId: string)
 }
 
 // ========== Minimal RFC 8949 CBOR Decoder (for WebAuthn attestationObject & COSE keys) ==========
-function decodeCborItem(bytes: Uint8Array, state: { offset: number }): any {
+type CborValue = number | string | boolean | null | undefined | Uint8Array
+  | CborValue[] | Map<CborValue, CborValue>;
+
+function decodeCborItem(bytes: Uint8Array, state: { offset: number }): CborValue {
   if (state.offset >= bytes.length) throw new Error('Unexpected end of CBOR input');
   const initial = bytes[state.offset++];
   const majorType = initial >> 5;
@@ -136,7 +139,7 @@ function decodeCborItem(bytes: Uint8Array, state: { offset: number }): any {
   }
   if (majorType === 5) {
     const len = readLength(additional);
-    const map = new Map<any, any>();
+    const map = new Map<CborValue, CborValue>();
     for (let i = 0; i < len; i++) {
       const k = decodeCborItem(bytes, state);
       const v = decodeCborItem(bytes, state);
@@ -198,7 +201,7 @@ function concatBytes(...chunks: Uint8Array[]): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-async function coseKeyToSpkiBase64Url(coseMap: Map<any, any>): Promise<string> {
+async function coseKeyToSpkiBase64Url(coseMap: Map<CborValue, CborValue>): Promise<string> {
   const kty = coseMap.get(1);
   const alg = coseMap.get(3);
 

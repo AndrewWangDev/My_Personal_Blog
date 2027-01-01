@@ -45,7 +45,7 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
     }
 
     return new Response(JSON.stringify({ success: true, message: '用户信息已更新' }), { status: 200 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Admin update user error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }
@@ -79,7 +79,7 @@ export const DELETE: APIRoute = async ({ params, locals }) => {
     }
 
     return new Response(JSON.stringify({ success: true, message: '用户已注销' }), { status: 200 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Admin delete user error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }

@@ -13,7 +13,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       return new Response(JSON.stringify({ error: "缺少 Google 凭据" }), { status: 400 });
     }
 
-    const googleClientId = import.meta.env.PUBLIC_GOOGLE_CLIENT_ID || (env as any).PUBLIC_GOOGLE_CLIENT_ID;
+    const googleClientId = import.meta.env.PUBLIC_GOOGLE_CLIENT_ID || env.PUBLIC_GOOGLE_CLIENT_ID;
     if (!googleClientId) {
       return new Response(JSON.stringify({ error: "服务器 Google OAuth 配置未就绪" }), { status: 500 });
     }
@@ -62,7 +62,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
           const displayName = userInfo.name || userInfo.given_name;
           if (typeof displayName === 'string') name = displayName;
         }
-      } catch (e) {
+      } catch {
         // 非致命错误，忽略
       }
     }
@@ -86,7 +86,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       provider: 'google', providerId: googleId, email: verifiedEmail, username: name || verifiedEmail.split('@')[0],
     }, action === 'bind', locals.user);
     return new Response(JSON.stringify(result.data), { status: result.status });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Google Auth Error:", error);
     return new Response(JSON.stringify({ error: "Google 登录处理失败，请稍后重试" }), { status: 500 });
   }

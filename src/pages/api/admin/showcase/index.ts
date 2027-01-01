@@ -3,7 +3,7 @@ import { jsonObject } from '../../../../utils/json-object';
 import { env } from "cloudflare:workers";
 import { isSafeUrl } from "../../../../utils/validation";
 
-export const GET: APIRoute = async ({ locals, request }) => {
+export const GET: APIRoute = async ({ locals }) => {
   const user = locals.user;
   if (!user || user.role !== 'admin') {
     return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), { status: 401 });
@@ -13,7 +13,7 @@ export const GET: APIRoute = async ({ locals, request }) => {
   try {
     const { results } = await db.prepare('SELECT * FROM showcase ORDER BY display_order ASC, created_at DESC').all();
     return new Response(JSON.stringify({ success: true, showcase: results || [] }));
-  } catch (error: any) {
+  } catch (error) {
     console.error("Showcase GET Error:", error);
     return new Response(JSON.stringify({ success: false, error: '获取橱窗列表失败' }), { status: 500 });
   }
@@ -47,7 +47,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
       .bind(imageUrl, linkUrl, display_order || 0)
       .run();
     return new Response(JSON.stringify({ success: true }));
-  } catch (error: any) {
+  } catch (error) {
     console.error("Showcase POST Error:", error);
     return new Response(JSON.stringify({ success: false, error: '添加橱窗项失败' }), { status: 500 });
   }

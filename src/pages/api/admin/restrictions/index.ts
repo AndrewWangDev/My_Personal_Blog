@@ -13,7 +13,7 @@ export const GET: APIRoute = async ({ locals }) => {
     const db = env.DB;
     const { results } = await db.prepare('SELECT email, expires_at FROM deleted_users ORDER BY expires_at DESC').all();
     return new Response(JSON.stringify({ success: true, restrictions: results }), { status: 200 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Admin list restrictions error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }
@@ -42,7 +42,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     `).bind(normalizedEmail, expires_at, expires_at).run();
 
     return new Response(JSON.stringify({ success: true, message: '限制已添加' }), { status: 200 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Admin add restriction error:', err);
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }

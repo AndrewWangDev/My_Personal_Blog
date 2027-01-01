@@ -10,7 +10,7 @@ export const POST: APIRoute = async ({ request }) => {
         console.warn('【CSP Report Triggered】:', JSON.stringify(report));
       }
     }
-  } catch (e) {
+  } catch {
     // 静默处理，不中断请求
   }
 

@@ -14,7 +14,7 @@ export const GET: APIRoute = async ({ locals }) => {
       ORDER BY n.created_at DESC
     `).all();
     return new Response(JSON.stringify({ success: true, notifications: results }), { status: 200 });
-  } catch (err: any) {
+  } catch {
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }
 };
@@ -45,7 +45,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     return new Response(JSON.stringify({ success: true, message: '通知已发布' }), { status: 201 });
-  } catch (err: any) {
+  } catch {
     return new Response(JSON.stringify({ error: '服务器内部错误' }), { status: 500 });
   }
 };
