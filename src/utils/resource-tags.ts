@@ -10,22 +10,3 @@ export function parseResourceTags(raw: unknown): string[] {
     return [];
   }
 }
-
-export function isValidResourceTagsJson(raw: string): boolean {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.every((item) => typeof item === 'string');
-  } catch {
-    return false;
-  }
-}
-
-export function shouldValidateResourceTagsInput(
-  raw: string,
-  initialRaw: string,
-  isEditing: boolean,
-): boolean {
-  if (raw === '') return false;
-  if (!isEditing) return true;
-  return raw !== initialRaw;
-}

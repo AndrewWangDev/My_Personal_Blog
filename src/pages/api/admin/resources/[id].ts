@@ -19,20 +19,30 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
     }
 
     const db = env.DB;
+    // The form sends '' for both NULL and ''. Preserve the stored representation
+    // for an already blank field, but keep the usual defaults for explicit clears.
     const { success } = await db.prepare(`
       UPDATE resources
-      SET name = ?, author = ?, logo_url = ?, cover_image_url = ?, summary = ?, details = ?, tags = ?, github_url = ?, download_url = ?
+      SET name = ?,
+          author = CASE WHEN ? = 1 AND COALESCE(author, '') = '' THEN author ELSE ? END,
+          logo_url = CASE WHEN ? = 1 AND COALESCE(logo_url, '') = '' THEN logo_url ELSE ? END,
+          cover_image_url = CASE WHEN ? = 1 AND COALESCE(cover_image_url, '') = '' THEN cover_image_url ELSE ? END,
+          summary = ?,
+          details = CASE WHEN ? = 1 AND COALESCE(details, '') = '' THEN details ELSE ? END,
+          tags = CASE WHEN ? = 1 AND COALESCE(tags, '') = '' THEN tags ELSE ? END,
+          github_url = CASE WHEN ? = 1 AND COALESCE(github_url, '') = '' THEN github_url ELSE ? END,
+          download_url = CASE WHEN ? = 1 AND COALESCE(download_url, '') = '' THEN download_url ELSE ? END
       WHERE id = ?
     `).bind(
       name,
-      author || 'Andrew Wang',
-      logo_url || null,
-      cover_image_url || null,
+      author === '' ? 1 : 0, author || 'Andrew Wang',
+      logo_url === '' ? 1 : 0, logo_url || null,
+      cover_image_url === '' ? 1 : 0, cover_image_url || null,
       summary,
-      details || null,
-      tags || '[]',
-      github_url || null,
-      download_url || null,
+      details === '' ? 1 : 0, details || null,
+      tags === '' ? 1 : 0, tags || '[]',
+      github_url === '' ? 1 : 0, github_url || null,
+      download_url === '' ? 1 : 0, download_url || null,
       id
     ).run();
 

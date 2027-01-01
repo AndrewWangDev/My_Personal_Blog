@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { runInNewContext } from 'node:vm';
+import { runInContext, runInNewContext } from 'node:vm';
+import { JSDOM } from 'jsdom';
 import {
   SELECTED_WRITING_IDS,
   extractShowcaseResourceId,
@@ -9,11 +10,7 @@ import {
   getShowcaseLayoutMode,
   selectFeaturedPosts,
 } from '../src/utils/home.ts';
-import {
-  isValidResourceTagsJson,
-  parseResourceTags,
-  shouldValidateResourceTagsInput,
-} from '../src/utils/resource-tags.ts';
+import { parseResourceTags } from '../src/utils/resource-tags.ts';
 import { createSortMenuController } from '../src/utils/sort-menu.ts';
 import { resolveOgImageMetadata } from '../src/utils/og-image.ts';
 import { formatMessage, getLocaleForLang } from '../src/utils/i18n-helpers.ts';
@@ -138,7 +135,7 @@ test('R08: extractShowcaseResourceId and formatShowcaseProjectAriaLabel strictly
   );
 });
 
-test('R09: parseResourceTags and admin tag validation helpers handle malformed, non-array, mixed, and unchanged inputs', () => {
+test('R09: parseResourceTags handles malformed, non-array, and mixed inputs', () => {
   for (const bad of [null, undefined, '', '   ', '{broken', 'null', '123', 'true', 'false', '"str"', '{"a":1}', '[]']) {
     assert.deepEqual(parseResourceTags(bad), [], `Expected empty for ${String(bad)}`);
   }
@@ -146,21 +143,6 @@ test('R09: parseResourceTags and admin tag validation helpers handle malformed, 
     parseResourceTags('[1, "Alpha", null, "Beta", {"x":1}, true, "Gamma", "Delta"]'),
     ['Alpha', 'Beta', 'Gamma', 'Delta'],
   );
-
-  assert.equal(isValidResourceTagsJson('[]'), true);
-  assert.equal(isValidResourceTagsJson('["TypeScript","Workers"]'), true);
-  for (const bad of ['[1,2]', '["ok", 2]', 'null', '123', 'true', '"str"', '{"a":1}', '{broken', '   ']) {
-    assert.equal(isValidResourceTagsJson(bad), false, `Expected invalid for ${bad}`);
-  }
-
-  // Create mode: empty allowed, non-empty validated
-  assert.equal(shouldValidateResourceTagsInput('', '', false), false);
-  assert.equal(shouldValidateResourceTagsInput('[1]', '', false), true);
-  // Edit mode: unchanged legacy bad value NOT blocked; modified non-empty validated; emptied allowed
-  assert.equal(shouldValidateResourceTagsInput('{"legacy":1}', '{"legacy":1}', true), false);
-  assert.equal(shouldValidateResourceTagsInput('not-json', 'not-json', true), false);
-  assert.equal(shouldValidateResourceTagsInput('[1, 2]', '{"legacy":1}', true), true);
-  assert.equal(shouldValidateResourceTagsInput('', '{"legacy":1}', true), false);
 });
 
 test('R10: createSortMenuController prevents stale close timers, cancels RAF, and manages focus/a11y state', () => {
@@ -304,6 +286,7 @@ test('R10: createSortMenuController prevents stale close timers, cancels RAF, an
   clock.advance(350);
   assert.equal(menu.classList.contains('hidden'), true);
   ctrl.open();
+  ctrl.open(); // A repeated open must leave the first frame scheduled.
   assert.equal(clock.pendingRafs(), 1);
   ctrl.close();
   assert.equal(clock.pendingRafs(), 0);
@@ -327,6 +310,22 @@ test('R10: createSortMenuController prevents stale close timers, cancels RAF, an
   ctrl.handleDocumentClick(outsideNode);
   assert.equal(ctrl.isOpen(), false);
   assert.equal(trigger.focusCount, focusBeforeOutside);
+  // A fading option may still deliver a click after the menu has closed.
+  for (const delay of [0, 90, 299]) {
+    ctrl.open();
+    clock.flushRafs();
+    ctrl.handleKeyDown('Escape');
+    clock.advance(delay);
+    const count = selections.length;
+    ctrl.selectOption(opt2);
+    assert.equal(selections.length, count);
+    assert.equal(menu.attrs.has('inert'), true);
+    ctrl.open();
+    assert.equal(menu.attrs.has('inert'), false);
+    ctrl.selectOption(opt2);
+    assert.equal(selections.length, count + 1);
+    assert.equal(selections.at(-1), 'time-asc');
+  }
   ctrl.destroy();
 });
 
@@ -787,6 +786,172 @@ try {
     assert.deepEqual(extractMeta(newsHtml, 'property', 'og:image'), ['https://andrewwangdev.com/images/news-thumb.webp']);
     assert.deepEqual(extractMeta(newsHtml, 'name', 'twitter:image'), ['https://andrewwangdev.com/images/news-thumb.webp']);
     assert.deepEqual(extractMeta(newsHtml, 'property', 'og:image:width'), []);
+  });
+
+  await test('R09: full PUT preserves blank columns and still clears populated fields', async () => {
+    const cookie = await account('r09-put');
+    await statement("UPDATE users SET role = 'admin' WHERE id = ?", 'r09-put').run();
+    const url = '/api/admin/resources';
+    const row = () => db.prepare('SELECT * FROM resources WHERE id = 801').first();
+    const put = (json) => request(url + '/801', { cookie, method: 'PUT', json });
+    const defaults = {
+      author: 'Andrew Wang', logo_url: null, cover_image_url: null, details: null,
+      tags: '[]', github_url: null, download_url: null,
+    };
+    const blank = Object.fromEntries(Object.keys(defaults).map(key => [key, '']));
+    const required = { name: 'Keep', summary: 'Summary' };
+    const populated = {
+      author: 'Author', logo_url: '/logo', cover_image_url: '/cover', details: '## Text  ',
+      tags: '["Old"]', github_url: '/source', download_url: '/release',
+    };
+    const fields = Object.keys(defaults);
+    const nulls = Object.fromEntries(fields.map(key => [key, null]));
+    const seed = async (values) => {
+      await statement(
+        'INSERT OR REPLACE INTO resources (id, name, summary, author, logo_url, cover_image_url, details, tags, github_url, download_url, created_at) VALUES (801, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        required.name, required.summary, ...fields.map(key => values[key]), '2026-01-02 03:04:05',
+      ).run();
+    };
+
+    for (const oldValue of ['', null, '   ']) {
+      await seed(Object.fromEntries(fields.map(key => [key, oldValue])));
+      const before = await row();
+      const input = Object.fromEntries(fields.map(key => [key, oldValue ?? '']));
+      assert.equal((await put({ ...required, ...input, summary: 'Updated' })).status, 200);
+      assert.deepEqual(await row(), { ...before, summary: 'Updated' });
+      const list = await (await request(url, { cookie })).json();
+      assert.deepEqual(list.resources.find(item => item.id === 801), await row());
+    }
+
+    assert.equal((await put({ ...required, ...populated })).status, 200);
+    const full = await row();
+    assert.deepEqual(full, { ...required, ...populated, id: 801, created_at: '2026-01-02 03:04:05' });
+    for (const input of [blank, {}, nulls]) {
+      await seed(populated);
+      assert.equal((await put({ ...required, ...input })).status, 200);
+      assert.deepEqual(await row(), { ...full, ...defaults });
+    }
+    // Only an explicit empty string triggers preservation on a blank column.
+    for (const input of [{}, nulls]) {
+      await seed(blank);
+      assert.equal((await put({ ...required, ...input })).status, 200);
+      assert.deepEqual(await row(), { ...full, ...defaults });
+    }
+    assert.equal((await put({ tags: '[]' })).status, 400);
+    const ordinary = await account('r09-user');
+    assert.equal((await request(url + '/801', {
+      cookie: ordinary, method: 'PUT', json: { ...required, ...populated },
+    })).status, 403);
+    assert.deepEqual(await row(), { ...full, ...defaults });
+  });
+
+  await test('R09: submit the rendered admin form and read the saved project back', async (t) => {
+    const cookie = await account('r09-form');
+    await statement("UPDATE users SET role = 'admin' WHERE id = ?", 'r09-form').run();
+    const originals = ['[\r\n1, "OK"\r\n]', '[\n"A",\n"B"\n]', '{broken\njson', 'not-json', '{"legacy":1}', '["normal"]'];
+    for (const [i, tags] of originals.entries()) {
+      await statement(
+        "INSERT INTO resources (id, name, summary, tags, cover_image_url, details) VALUES (?, 'Project', 'Before', ?, '', ?)",
+        810 + i, tags, '## Notes  \r\n[Source](https://example.org)  ',
+      ).run();
+    }
+
+    await db.prepare("UPDATE resources SET logo_url = ' https://example.org/icon.png ' WHERE id = 810").run();
+    const response = await request('/admin', { cookie: cookie + '; lang=en' });
+    assert.equal(response.status, 200);
+    const dom = new JSDOM(await response.text(), {
+      url: 'http://127.0.0.1/admin', runScripts: 'outside-only', pretendToBeVisual: true,
+    });
+    const { window } = dom;
+    t.after(() => window.close());
+    const { document } = window;
+    const form = document.getElementById('data-form');
+    const save = document.getElementById('btn-submit');
+    const writes = [];
+    let toast;
+    window.__ADMIN_I18N__ = ui.en;
+    window.showToast = (message, level) => { toast = { message, level }; };
+    window.fetch = (path, { method = 'GET', body } = {}) => {
+      if (method !== 'GET') writes.push({ path, method });
+      return request(path, { method, cookie, json: body && JSON.parse(body) });
+    };
+    // Run only the dashboard's own script. All requests go to the isolated Worker.
+    const script = document.getElementById('admin-dashboard');
+    runInContext(script.textContent, dom.getInternalVMContext());
+    const edit = id => document.querySelector('.btn-edit[data-id="' + id + '"]');
+    const read = id => statement('SELECT * FROM resources WHERE id = ?', id).first();
+    const open = async id => {
+      await t.waitFor(() => assert.ok(edit(id)));
+      edit(id).click();
+      await t.waitFor(() => assert.equal(form.elements.id.value, String(id)));
+    };
+    const submit = async (success) => {
+      const count = writes.length;
+      toast = null;
+      form.requestSubmit();
+      await t.waitFor(() => assert.ok(toast && !save.disabled));
+      assert.equal(toast.level, success ? 'success' : 'error', toast.message);
+      assert.equal(writes.length, count + Number(success));
+      if (!success) assert.equal(toast.message, ui.en['admin.msg_invalid_tags']);
+      assert.equal(save.textContent, ui.en['admin.btn_save']);
+    };
+
+    for (const [i, tags] of originals.entries()) {
+      const id = 810 + i;
+      const before = await read(id);
+      await open(id);
+      const fields = form.elements;
+      assert.equal(fields.tags.value, tags.replace(/[\r\n]/g, ''));
+      if (i === 0) {
+        const initial = fields.tags.value;
+        fields.tags.value = '["edited"]';
+        fields.tags.value = initial;
+      }
+      fields.summary.value = 'After';
+      await submit(true);
+      assert.deepEqual(writes.at(-1), { path: '/api/admin/resources/' + id, method: 'PUT' });
+      assert.deepEqual(await read(id), { ...before, summary: 'After' });
+    }
+
+    await open(810);
+    const before = await read(810);
+    const fields = form.elements;
+    for (const bad of ['[1,2]', '["ok", 2]', 'null', '123', 'true', '"str"', '{"a":1}', '{broken', '   ']) {
+      fields.tags.value = bad;
+      await submit(false);
+      assert.equal(fields.tags.value, bad);
+      assert.equal(fields.summary.value, 'After');
+    }
+    assert.deepEqual(await read(810), before);
+    fields.tags.value = '["TypeScript","Workers"]';
+    await submit(true);
+    assert.deepEqual(await read(810), { ...before, tags: '["TypeScript","Workers"]' });
+    await open(811);
+    fields.tags.value = '[]';
+    await submit(true);
+    assert.equal((await read(811)).tags, '[]');
+    await open(812);
+    fields.tags.value = '';
+    await submit(true);
+    assert.equal((await read(812)).tags, '[]');
+    await open(810);
+    assert.equal(fields.tags.value, '["TypeScript","Workers"]');
+    assert.equal(fields.summary.value, 'After');
+
+    document.getElementById('btn-create').click();
+    await t.waitFor(() => assert.equal(fields.id.value, ''));
+    fields.name.value = 'New project';
+    fields.summary.value = 'New summary';
+    fields.tags.value = '[1]';
+    await submit(false);
+    fields.tags.value = '';
+    await submit(true);
+    assert.deepEqual(writes.at(-1), { path: '/api/admin/resources', method: 'POST' });
+    const created = await db.prepare("SELECT * FROM resources WHERE name = 'New project'").first();
+    assert.equal(created.tags, '[]');
+    assert.equal(created.cover_image_url, null);
+    assert.equal(created.author, 'Andrew Wang');
+    await t.waitFor(() => assert.ok(edit(created.id)));
   });
 } finally {
   await fixture.close();

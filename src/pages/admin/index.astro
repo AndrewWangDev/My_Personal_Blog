@@ -190,7 +190,7 @@ const adminI18n = JSON.stringify({
     </div>
   </div>
 
-  <script is:inline>
+  <script is:inline id="admin-dashboard">
     document.addEventListener('DOMContentLoaded', () => {
       function escapeHtml(str) {
         if (str === null || str === undefined) return '';
@@ -204,7 +204,7 @@ const adminI18n = JSON.stringify({
       const i18n = window.__ADMIN_I18N__ || {};
       let currentTab = localStorage.getItem('admin_tab') || 'resources'; // Default or saved
       let currentData = [];
-      let initialResourceTags = '';
+      let resourceSnapshot = null;
 
       const tbody = document.getElementById('data-table-body');
       const tableHeader = document.getElementById('table-header');
@@ -1036,7 +1036,10 @@ const adminI18n = JSON.stringify({
         });
 
         await injectFormFields(item);
-        initialResourceTags = currentTab === 'resources' && item ? String(item.tags ?? '') : '';
+        // Text and URL inputs can strip newlines or whitespace from stored values.
+        resourceSnapshot = currentTab === 'resources' && item
+          ? { original: item, displayed: new FormData(form) }
+          : null;
         
         const titles = { resources: [i18n['admin.create_resource'],i18n['admin.modal_edit_resource']], showcase: [i18n['admin.create_showcase'],i18n['admin.modal_edit_showcase']], news: [i18n['admin.create_news'],i18n['admin.modal_edit_news']], blog: [i18n['admin.create_blog'],i18n['admin.modal_edit_blog']], guestbook: ['',i18n['admin.modal_edit_message']], notifications: [i18n['admin.create_notification'],i18n['admin.modal_edit_notification']], users: ['',i18n['admin.modal_edit_user']], restrictions: [i18n['admin.create_restriction'],i18n['admin.modal_edit_restriction']], complaints: ['',i18n['admin.modal_process_complaint']] };
         if(item) {
@@ -1075,13 +1078,19 @@ const adminI18n = JSON.stringify({
         delete payload.id; // remove from body if creating
         
         if (currentTab === 'resources') {
-          const rawTags = typeof payload.tags === 'string' ? payload.tags : '';
-          const isEditing = Boolean(id);
-          const shouldValidateTags = rawTags !== '' && (!isEditing || rawTags !== initialResourceTags);
-          if (shouldValidateTags) {
+          const snapshot = id && resourceSnapshot;
+          const tagsChanged = !snapshot || payload.tags !== snapshot.displayed.get('tags');
+          if (snapshot) {
+            for (const key of Object.keys(payload)) {
+              if (payload[key] === snapshot.displayed.get(key) && typeof snapshot.original[key] === 'string') {
+                payload[key] = snapshot.original[key];
+              }
+            }
+          }
+          if (tagsChanged && payload.tags !== '') {
             let validTags;
             try {
-              const parsedTags = JSON.parse(rawTags);
+              const parsedTags = JSON.parse(payload.tags);
               validTags = Array.isArray(parsedTags) && parsedTags.every((tag) => typeof tag === 'string');
             } catch {
               validTags = false;

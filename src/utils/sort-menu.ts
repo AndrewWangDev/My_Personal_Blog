@@ -63,6 +63,7 @@ export function createSortMenuController(opts: SortMenuControllerOptions): SortM
   let openRafId: number | null = null;
 
   function syncClosedInteractivity() {
+    menu.setAttribute('inert', '');
     menu.setAttribute('aria-hidden', 'true');
     for (const option of options) {
       option.tabIndex = -1;
@@ -70,6 +71,7 @@ export function createSortMenuController(opts: SortMenuControllerOptions): SortM
   }
 
   function syncOpenInteractivity() {
+    menu.removeAttribute('inert');
     menu.removeAttribute('aria-hidden');
     for (const option of options) {
       option.tabIndex = 0;
@@ -92,8 +94,8 @@ export function createSortMenuController(opts: SortMenuControllerOptions): SortM
   syncClosedInteractivity();
 
   function open() {
-    cancelPending();
     if (openState) return;
+    cancelPending();
     openState = true;
     trigger.setAttribute('aria-expanded', 'true');
     syncOpenInteractivity();
@@ -110,11 +112,11 @@ export function createSortMenuController(opts: SortMenuControllerOptions): SortM
     cancelPending();
     openState = false;
     trigger.setAttribute('aria-expanded', 'false');
-    syncClosedInteractivity();
-    menu.classList.add('opacity-0', 'translate-y-2');
     if (restoreFocus && typeof trigger.focus === 'function') {
       trigger.focus();
     }
+    syncClosedInteractivity();
+    menu.classList.add('opacity-0', 'translate-y-2');
     closeTimerId = timers.setTimeout(() => {
       closeTimerId = null;
       if (!openState) {
@@ -132,6 +134,7 @@ export function createSortMenuController(opts: SortMenuControllerOptions): SortM
   }
 
   function selectOption(option: SortOptionLike) {
+    if (!openState) return;
     const value = option.dataset?.value ?? '';
     if (onSelect && value) {
       onSelect(value, option);
